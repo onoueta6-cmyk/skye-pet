@@ -1,0 +1,356 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>AI Pet Skye</title>
+  <style>
+    * { box-sizing: border-box; user-select: none; -webkit-tap-highlight-color: transparent; }
+    body {
+      margin: 0; padding: 0;
+      background: linear-gradient(135deg, #ff85b3 0%, #ffb3d1 100%);
+      font-family: 'Arial Rounded MT Bold', 'Helvetica Neue', sans-serif;
+      color: #fff;
+      height: 100vh;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      align-items: center;
+      overflow: hidden;
+    }
+    .status-bar {
+      width: 100%;
+      padding: 10px 16px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      font-size: 13px;
+      background: rgba(0, 0, 0, 0.15);
+    }
+    .badge {
+      padding: 4px 10px;
+      border-radius: 12px;
+      background: rgba(255, 255, 255, 0.25);
+      font-weight: bold;
+    }
+    .badge.connected { background: #2ecc71; }
+    .face-area {
+      flex: 1;
+      display: flex;
+      flex-direction: column;
+      justify-content: center;
+      align-items: center;
+      width: 100%;
+      cursor: pointer;
+    }
+    .eyes {
+      display: flex;
+      gap: 54px;
+      margin-bottom: 24px;
+    }
+    .eye {
+      width: 86px;
+      height: 86px;
+      background: #4a2545;
+      border-radius: 50%;
+      position: relative;
+      border: 6px solid #fff;
+      box-shadow: 0 6px 16px rgba(0,0,0,0.18);
+      transition: transform 0.2s ease;
+    }
+    .eye::after {
+      content: '';
+      width: 26px;
+      height: 26px;
+      background: #fff;
+      border-radius: 50%;
+      position: absolute;
+      top: 14px;
+      left: 16px;
+    }
+    .eye.happy {
+      border-radius: 50% 50% 10% 10%;
+      transform: scaleY(0.65);
+    }
+    .eye.listening {
+      transform: scale(1.12);
+      border-color: #ffe66d;
+    }
+    .mouth {
+      width: 44px;
+      height: 22px;
+      border-bottom: 6px solid #4a2545;
+      border-radius: 0 0 40px 40px;
+      transition: all 0.2s ease;
+    }
+    .mouth.talking {
+      height: 32px;
+      background: #ff4d79;
+      border: 4px solid #4a2545;
+      border-radius: 50%;
+      animation: talk 0.25s infinite alternate;
+    }
+    @keyframes talk {
+      from { transform: scaleY(0.6); }
+      to { transform: scaleY(1.2); }
+    }
+    .speech-bubble {
+      margin-top: 20px;
+      padding: 12px 20px;
+      background: rgba(255, 255, 255, 0.92);
+      color: #4a2545;
+      border-radius: 20px;
+      font-size: 18px;
+      font-weight: bold;
+      max-width: 85%;
+      text-align: center;
+      min-height: 48px;
+      box-shadow: 0 4px 12px rgba(0,0,0,0.1);
+    }
+    .controls {
+      width: 100%;
+      padding: 12px;
+      background: rgba(0, 0, 0, 0.18);
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      justify-content: center;
+    }
+    button {
+      border: none;
+      border-radius: 14px;
+      padding: 10px 14px;
+      font-size: 14px;
+      font-weight: bold;
+      color: #4a2545;
+      background: #fff;
+      box-shadow: 0 3px 6px rgba(0,0,0,0.15);
+      cursor: pointer;
+    }
+    button:active { transform: scale(0.95); }
+    button.primary { background: #ffe66d; }
+    button.stop { background: #ff5e5e; color: #fff; }
+    .modal {
+      display: none;
+      position: fixed;
+      inset: 0;
+      background: rgba(0,0,0,0.6);
+      justify-content: center;
+      align-items: center;
+      padding: 20px;
+    }
+    .modal-content {
+      background: #fff;
+      color: #333;
+      padding: 20px;
+      border-radius: 16px;
+      width: 100%;
+      max-width: 400px;
+    }
+    .modal-content input {
+      width: 100%;
+      padding: 10px;
+      margin: 10px 0 16px;
+      border: 1px solid #ccc;
+      border-radius: 8px;
+      font-size: 14px;
+    }
+  </style>
+</head>
+<body>
+  <div class="status-bar">
+    <span>🐾 Skye Pet System</span>
+    <span id="bleStatus" class="badge">BLE: 未接続</span>
+  </div>
+
+  <div class="face-area" onclick="startListening()">
+    <div class="eyes">
+      <div id="leftEye" class="eye"></div>
+      <div id="rightEye" class="eye"></div>
+    </div>
+    <div id="mouth" class="mouth"></div>
+    <div id="bubble" class="speech-bubble">Tap my face and talk to me!</div>
+  </div>
+
+  <div class="controls">
+    <button onclick="connectBLE()">🔗 BT接続</button>
+    <button class="primary" onclick="startListening()">🎤 話す</button>
+    <button onclick="sendCommand('F')">⬆ 前進</button>
+    <button onclick="sendCommand('H')">🎀 フリフリ</button>
+    <button class="stop" onclick="sendCommand('S')">⏹ 停止</button>
+    <button onclick="openSettings()">⚙️ 設定</button>
+  </div>
+
+  <div id="settingsModal" class="modal">
+    <div class="modal-content">
+      <h3>Gemini API キー設定</h3>
+      <p style="font-size:13px; color:#666;">キーはこのスマホのブラウザ内にのみ保存されます。未入力でもテスト動作可能です。</p>
+      <input type="password" id="apiKeyInput" placeholder="AIzaSy..." />
+      <div style="display:flex; gap:10px; justify-content:flex-end;">
+        <button onclick="closeSettings()">閉じる</button>
+        <button class="primary" onclick="saveSettings()">保存</button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    const SERVICE_UUID = "4fafc201-1fb5-459e-8fcc-c5c9c331914b";
+    const CHARACTERISTIC_UUID = "beb5483e-36e1-4688-b7f5-ea07361b26a8";
+    let bleCharacteristic = null;
+
+    const bubble = document.getElementById('bubble');
+    const leftEye = document.getElementById('leftEye');
+    const rightEye = document.getElementById('rightEye');
+    const mouth = document.getElementById('mouth');
+    const bleStatus = document.getElementById('bleStatus');
+
+    async function connectBLE() {
+      try {
+        bubble.textContent = "Searching for AI-Pet-Skye...";
+        const device = await navigator.bluetooth.requestDevice({
+          filters: [{ name: 'AI-Pet-Skye' }],
+          optionalServices: [SERVICE_UUID]
+        });
+        const server = await device.gatt.connect();
+        const service = await server.getPrimaryService(SERVICE_UUID);
+        bleCharacteristic = await service.getCharacteristic(CHARACTERISTIC_UUID);
+
+        bleStatus.textContent = "BLE: 接続済み";
+        bleStatus.classList.add("connected");
+        speakAndMove("Yay! I'm ready to play!", "H");
+
+        device.addEventListener('gattserverdisconnected', () => {
+          bleStatus.textContent = "BLE: 切断";
+          bleStatus.classList.remove("connected");
+          bleCharacteristic = null;
+        });
+      } catch (err) {
+        bubble.textContent = "Bluetooth failed: " + err.message;
+      }
+    }
+
+    async function sendCommand(cmd) {
+      if (!bleCharacteristic) return;
+      try {
+        const encoder = new TextEncoder();
+        await bleCharacteristic.writeValue(encoder.encode(cmd));
+      } catch (err) {
+        console.error("BLE Write Error:", err);
+      }
+    }
+
+    function setExpression(state) {
+      leftEye.className = "eye";
+      rightEye.className = "eye";
+      mouth.className = "mouth";
+      if (state === "happy") {
+        leftEye.classList.add("happy");
+        rightEye.classList.add("happy");
+      } else if (state === "listening") {
+        leftEye.classList.add("listening");
+        rightEye.classList.add("listening");
+      } else if (state === "talking") {
+        mouth.classList.add("talking");
+      }
+    }
+
+    function speakAndMove(text, actionCmd) {
+      bubble.textContent = text;
+      setExpression("talking");
+      if (actionCmd && actionCmd !== "NONE") {
+        sendCommand(actionCmd);
+      }
+      window.speechSynthesis.cancel();
+      const utter = new SpeechSynthesisUtterance(text);
+      utter.lang = "en-US";
+      utter.pitch = 1.35;
+      utter.rate = 1.05;
+      utter.onend = () => {
+        setExpression(actionCmd === "H" ? "happy" : "normal");
+        setTimeout(() => setExpression("normal"), 2500);
+      };
+      window.speechSynthesis.speak(utter);
+    }
+
+    function startListening() {
+      const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+      if (!SpeechRecognition) {
+        bubble.textContent = "Speech recognition not supported.";
+        return;
+      }
+      const recognition = new SpeechRecognition();
+      recognition.lang = "en-US";
+      recognition.interimResults = false;
+
+      setExpression("listening");
+      bubble.textContent = "Listening...";
+
+      recognition.onresult = async (event) => {
+        const userText = event.results[0][0].transcript;
+        bubble.textContent = "You: " + userText;
+        await handleUserSpeech(userText);
+      };
+
+      recognition.onerror = () => {
+        setExpression("normal");
+        bubble.textContent = "Tap my face and try again!";
+      };
+
+      recognition.start();
+    }
+
+    async function handleUserSpeech(userText) {
+      const apiKey = localStorage.getItem("GEMINI_API_KEY");
+      if (!apiKey) {
+        const lower = userText.toLowerCase();
+        if (lower.includes("come") || lower.includes("here")) {
+          speakAndMove("On my way! Woof!", "F");
+        } else if (lower.includes("good") || lower.includes("happy") || lower.includes("cute")) {
+          speakAndMove("Thank you! This pup's gotta fly!", "H");
+        } else {
+          speakAndMove("Let's take to the sky! Woof!", "H");
+        }
+        return;
+      }
+
+      try {
+        const prompt = `You are Skye, a cheerful, friendly puppy robot inspired by PAW Patrol. Reply to a young child in 1 or 2 very short, simple, energetic English sentences. At the very end of your reply, append exactly one action tag from: [ACTION:F] (come closer/move forward), [ACTION:H] (happy wiggle), [ACTION:L] (turn left), [ACTION:R] (turn right), or [ACTION:NONE]. Child said: "${userText}"`;
+
+        const res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${encodeURIComponent(apiKey)}`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            contents: [{ parts: [{ text: prompt }] }]
+          })
+        });
+        const data = await res.json();
+        let reply = data.candidates?.[0]?.content?.parts?.[0]?.text || "Let's play! [ACTION:H]";
+
+        let action = "NONE";
+        const match = reply.match(/\[ACTION:(F|H|L|R|NONE)\]/);
+        if (match) {
+          action = match[1];
+          reply = reply.replace(match[0], "").trim();
+        }
+        speakAndMove(reply, action);
+      } catch (e) {
+        speakAndMove("Woof! Let's play together!", "H");
+      }
+    }
+
+    function openSettings() {
+      document.getElementById("apiKeyInput").value = localStorage.getItem("GEMINI_API_KEY") || "";
+      document.getElementById("settingsModal").style.display = "flex";
+    }
+    function closeSettings() {
+      document.getElementById("settingsModal").style.display = "none";
+    }
+    function saveSettings() {
+      const val = document.getElementById("apiKeyInput").value.trim();
+      localStorage.setItem("GEMINI_API_KEY", val);
+      closeSettings();
+      bubble.textContent = val ? "API Key saved!" : "API Key cleared (Demo mode).";
+    }
+  </script>
+</body>
+</html>
