@@ -3,14 +3,14 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
-  <title>AI Pet Skye</title>
+  <title>AI Pet Skye - Robo Face</title>
   <style>
     * { box-sizing: border-box; user-select: none; -webkit-tap-highlight-color: transparent; }
     body {
       margin: 0; padding: 0;
-      background: radial-gradient(circle at 50% 35%, #ffe6f0 0%, #ff9ec4 55%, #ff75ad 100%);
+      background-color: #000000;
       font-family: 'Arial Rounded MT Bold', 'Hiragino Maru Gothic ProN', 'Helvetica Neue', sans-serif;
-      color: #fff;
+      color: #ff85c0;
       height: 100vh;
       height: 100dvh;
       display: flex;
@@ -20,33 +20,37 @@
       overflow: hidden;
     }
 
-    /* 上部ステータスバー */
+    /* 省エネ・目立たない上部ステータスバー */
     .status-bar {
       width: 100%;
-      padding: 8px 12px;
+      padding: 8px 14px;
       display: flex;
       justify-content: space-between;
       align-items: center;
-      font-size: 13px;
-      font-weight: bold;
-      background: rgba(120, 30, 75, 0.22);
-      backdrop-filter: blur(4px);
+      font-size: 12px;
+      color: #66334d;
       z-index: 10;
     }
     .status-right {
       display: flex;
       align-items: center;
-      gap: 6px;
+      gap: 8px;
     }
     .badge {
-      padding: 4px 10px;
-      border-radius: 12px;
-      background: rgba(255, 255, 255, 0.3);
+      padding: 3px 9px;
+      border-radius: 10px;
+      background: #14080e;
+      border: 1px solid #331424;
+      color: #884466;
       font-size: 11px;
     }
-    .badge.connected { background: #2ecc71; box-shadow: 0 0 8px rgba(46, 204, 113, 0.6); }
+    .badge.connected {
+      background: #0a2918;
+      border-color: #1f7a48;
+      color: #2ecc71;
+    }
 
-    /* スカイの顔エリア */
+    /* メインのロボットフェイスエリア */
     .face-area {
       flex: 1;
       display: flex;
@@ -55,294 +59,323 @@
       align-items: center;
       width: 100%;
       cursor: pointer;
-      padding: 8px;
       position: relative;
     }
 
-    /* パイロットゴーグル */
-    .goggles {
+    /* ゴーグル風の控えめな上部アクセント（LEDライン） */
+    .goggle-visor {
       display: flex;
-      align-items: center;
-      gap: 10px;
-      margin-bottom: -14px;
-      z-index: 5;
-      position: relative;
+      gap: 28px;
+      margin-bottom: 18px;
+      opacity: 0.35;
+      transition: opacity 0.3s ease;
     }
-    .goggles::before {
-      content: '';
-      position: absolute;
-      width: 180px;
-      height: 12px;
-      background: #d9468f;
-      border-radius: 6px;
-      left: -14px;
-      z-index: -1;
-    }
-    .goggle-lens {
-      width: 68px;
-      height: 36px;
-      background: linear-gradient(135deg, #a8e6ff 0%, #5bc0eb 60%, #ffffff 100%);
-      border: 5px solid #ff4d94;
-      border-radius: 18px;
-      box-shadow: 0 4px 8px rgba(0,0,0,0.18), inset 0 2px 6px rgba(255,255,255,0.8);
-    }
-
-    /* 頭部と垂れ耳 */
-    .head-wrapper {
-      position: relative;
-      display: flex;
-      justify-content: center;
-      align-items: center;
-    }
-    .ear {
-      position: absolute;
-      top: 18px;
-      width: 58px;
-      height: 135px;
-      background: linear-gradient(180deg, #e5b887 0%, #c68b59 100%);
-      border: 4px solid #a66e3e;
-      z-index: 1;
-      transition: transform 0.3s ease;
-    }
-    .ear.left {
-      left: -34px;
-      border-radius: 40px 15px 45px 35px;
-      transform: rotate(14deg);
-      transform-origin: top right;
-    }
-    .ear.right {
-      right: -34px;
-      border-radius: 15px 40px 35px 45px;
-      transform: rotate(-14deg);
-      transform-origin: top left;
-    }
-    .ear.wiggle.left { animation: earLeft 0.35s infinite alternate; }
-    .ear.wiggle.right { animation: earRight 0.35s infinite alternate; }
-    @keyframes earLeft { from { transform: rotate(12deg); } to { transform: rotate(28deg); } }
-    @keyframes earRight { from { transform: rotate(-12deg); } to { transform: rotate(-28deg); } }
-
-    .head {
-      width: 220px;
-      height: 185px;
-      background: radial-gradient(circle at 50% 40%, #fff7eb 0%, #f3d5b5 85%, #e2b88d 100%);
-      border-radius: 48% 48% 44% 44%;
-      border: 4px solid #d4a373;
-      box-shadow: 0 10px 24px rgba(140, 40, 85, 0.25);
-      display: flex;
-      flex-direction: column;
-      align-items: center;
-      justify-content: center;
-      position: relative;
-      z-index: 2;
-      padding-top: 16px;
-    }
-
-    /* 目とまばたき */
-    .eyes {
-      display: flex;
-      gap: 36px;
-      margin-bottom: 8px;
-    }
-    .eye {
-      width: 56px;
-      height: 62px;
-      background: radial-gradient(circle at 50% 65%, #e85d9e 0%, #9b2265 45%, #2b091c 75%);
-      border-radius: 50%;
-      position: relative;
-      border: 3px solid #3d162c;
-      box-shadow: 0 3px 8px rgba(0,0,0,0.2);
-      transition: transform 0.15s ease;
-      animation: blink 4.5s infinite;
-    }
-    .eye::before {
-      content: '';
-      width: 18px;
-      height: 18px;
-      background: #fff;
-      border-radius: 50%;
-      position: absolute;
-      top: 9px;
-      left: 10px;
-    }
-    .eye::after {
-      content: '';
-      width: 8px;
-      height: 8px;
-      background: #fff;
-      border-radius: 50%;
-      position: absolute;
-      bottom: 12px;
-      right: 12px;
-    }
-    @keyframes blink {
-      0%, 94%, 100% { transform: scaleY(1); }
-      97% { transform: scaleY(0.08); }
-    }
-    .eye.happy {
-      animation: none;
-      background: transparent;
-      border: none;
-      border-top: 7px solid #4a1c36;
+    .goggle-visor.active { opacity: 0.85; }
+    .visor-arc {
+      width: 72px;
+      height: 10px;
+      border-top: 3px solid #ff4da6;
       border-radius: 50% 50% 0 0;
-      height: 34px;
-      margin-top: 16px;
-      box-shadow: none;
-    }
-    .eye.happy::before, .eye.happy::after { display: none; }
-    .eye.listening {
-      animation: none;
-      transform: scale(1.12);
-      box-shadow: 0 0 16px #ffe66d;
-      border-color: #ffbe0b;
+      box-shadow: 0 -2px 8px rgba(255, 77, 166, 0.5);
     }
 
-    /* ほっぺ・鼻・口 */
-    .muzzle {
-      position: relative;
+    /* 目のコンテナ（視線移動・上下バウンス用） */
+    .eyes-stage {
       display: flex;
-      flex-direction: column;
       align-items: center;
-      width: 100%;
+      justify-content: center;
+      gap: 44px;
+      height: 140px;
+      transition: transform 0.35s cubic-bezier(0.22, 1, 0.36, 1);
     }
-    .cheeks {
-      position: absolute;
-      top: -2px;
-      width: 164px;
+    .eyes-stage.bounce {
+      animation: roboBounce 0.45s infinite alternate ease-in-out;
+    }
+    @keyframes roboBounce {
+      from { transform: translateY(0px); }
+      to { transform: translateY(-12px); }
+    }
+
+    /* ロボットのデジタル目（基本スタイル） */
+    .robo-eye-wrap {
+      position: relative;
+      width: 96px;
+      height: 110px;
       display: flex;
-      justify-content: space-between;
+      justify-content: center;
+      align-items: center;
+    }
+
+    .robo-eye {
+      width: 86px;
+      height: 102px;
+      background: radial-gradient(circle at 45% 40%, #ffb3d9 0%, #ff4da6 55%, #e60073 100%);
+      border-radius: 42% 42% 46% 46%;
+      box-shadow: 0 0 24px rgba(255, 77, 166, 0.75), inset 0 0 12px rgba(255, 255, 255, 0.6);
+      position: relative;
+      transition: all 0.22s cubic-bezier(0.34, 1.56, 0.64, 1);
+      animation: blink 4.8s infinite;
+      overflow: hidden;
+    }
+
+    /* ロボットらしい走査線テクスチャ */
+    .robo-eye::before {
+      content: '';
+      position: absolute;
+      inset: 0;
+      background: repeating-linear-gradient(
+        to bottom,
+        transparent 0px,
+        transparent 4px,
+        rgba(0, 0, 0, 0.16) 5px,
+        rgba(0, 0, 0, 0.16) 6px
+      );
       pointer-events: none;
     }
-    .cheek {
-      width: 26px;
-      height: 14px;
-      background: rgba(255, 105, 155, 0.45);
-      border-radius: 50%;
-      filter: blur(1px);
-    }
-    .nose {
-      width: 24px;
-      height: 16px;
-      background: #3d162c;
-      border-radius: 45% 45% 50% 50%;
-      margin-bottom: 4px;
-      position: relative;
-    }
-    .nose::after {
-      content: '';
-      width: 8px;
-      height: 4px;
-      background: rgba(255,255,255,0.6);
-      border-radius: 50%;
+
+    /* 瞳のハイライト */
+    .eye-glint {
       position: absolute;
-      top: 3px;
-      left: 5px;
-    }
-    .mouth {
-      width: 34px;
-      height: 14px;
-      border-bottom: 4px solid #4a1c36;
-      border-radius: 0 0 30px 30px;
+      width: 24px;
+      height: 24px;
+      background: #ffffff;
+      border-radius: 50%;
+      top: 16px;
+      left: 16px;
+      box-shadow: 0 0 8px #fff;
       transition: all 0.2s ease;
     }
-    .mouth.talking {
-      width: 28px;
-      height: 22px;
-      background: #ff4d79;
-      border: 3px solid #4a1c36;
-      border-radius: 30% 30% 50% 50%;
-      animation: talk 0.22s infinite alternate;
-    }
-    @keyframes talk {
-      from { transform: scaleY(0.55); }
-      to { transform: scaleY(1.15); }
+    .eye-glint-sub {
+      position: absolute;
+      width: 10px;
+      height: 10px;
+      background: #ffffff;
+      border-radius: 50%;
+      bottom: 22px;
+      right: 18px;
+      opacity: 0.9;
     }
 
-    /* 首輪とパウバッジ */
-    .collar {
-      width: 120px;
+    /* 女の子らしいデジタルまつげ */
+    .lash {
+      position: absolute;
+      width: 18px;
+      height: 5px;
+      background: #ff4da6;
+      border-radius: 4px;
+      box-shadow: 0 0 10px rgba(255, 77, 166, 0.8);
+      transition: all 0.22s ease;
+    }
+    .left-eye .lash.l1 { top: 14px; left: -10px; transform: rotate(25deg); }
+    .left-eye .lash.l2 { top: 30px; left: -13px; transform: rotate(10deg); width: 14px; }
+    .right-eye .lash.l1 { top: 14px; right: -10px; transform: rotate(-25deg); }
+    .right-eye .lash.l2 { top: 30px; right: -13px; transform: rotate(-10deg); width: 14px; }
+
+    @keyframes blink {
+      0%, 93%, 100% { transform: scaleY(1); }
+      96% { transform: scaleY(0.06); }
+    }
+
+    /* --- 表情バリエーション --- */
+
+    /* 1. リスニング（聞き取り中：大きく見開いて黄金ピンクに輝く） */
+    .state-listening .robo-eye {
+      animation: none;
+      width: 94px;
+      height: 112px;
+      background: radial-gradient(circle at 50% 45%, #fff0f5 0%, #ff66b2 50%, #ff1a8c 100%);
+      box-shadow: 0 0 34px rgba(255, 102, 178, 0.95), 0 0 12px #ffe66d;
+    }
+
+    /* 2. 考え中（Thinking：上目遣いでパルス） */
+    .state-thinking .robo-eye {
+      animation: pulseThink 0.8s infinite alternate;
+      height: 82px;
+      border-radius: 50%;
+    }
+    .state-thinking .eye-glint {
+      top: 10px;
+      left: 42px;
+    }
+    @keyframes pulseThink {
+      from { opacity: 0.6; transform: scale(0.95); }
+      to { opacity: 1; transform: scale(1.05); }
+    }
+
+    /* 3. ハッピー（^ ^ のアーチ目） */
+    .state-happy .robo-eye {
+      animation: none;
+      background: transparent;
+      box-shadow: none;
+      width: 88px;
+      height: 54px;
+      border-top: 12px solid #ff4da6;
+      border-radius: 50% 50% 0 0;
+      margin-top: 24px;
+      filter: drop-shadow(0 0 12px rgba(255, 77, 166, 0.9));
+    }
+    .state-happy .eye-glint,
+    .state-happy .eye-glint-sub,
+    .state-happy .robo-eye::before { display: none; }
+    .state-happy .lash.l1 { top: 26px; }
+    .state-happy .lash.l2 { top: 40px; }
+
+    /* 4. ラブ・大好き（♥ ♥ ハート目） */
+    .state-love .robo-eye {
+      animation: heartBeat 0.5s infinite alternate;
+      background: transparent;
+      box-shadow: none;
+      display: flex;
+      justify-content: center;
+      align-items: center;
+    }
+    .state-love .robo-eye::before {
+      content: '♥';
+      background: none;
+      font-size: 92px;
+      color: #ff3385;
+      text-shadow: 0 0 24px #ff4da6;
+      display: flex;
+      justify-content: center;
+      align-items: center;
+    }
+    .state-love .eye-glint,
+    .state-love .eye-glint-sub { display: none; }
+    @keyframes heartBeat {
+      from { transform: scale(0.92); }
+      to { transform: scale(1.1); }
+    }
+
+    /* 5. エキサイト・キラキラ（★ ★ 星目） */
+    .state-excited .robo-eye {
+      animation: spinStar 1.2s infinite alternate ease-in-out;
+      background: transparent;
+      box-shadow: none;
+    }
+    .state-excited .robo-eye::before {
+      content: '★';
+      background: none;
+      font-size: 94px;
+      color: #ffe66d;
+      text-shadow: 0 0 24px #ff4da6, 0 0 10px #ffe66d;
+      display: flex;
+      justify-content: center;
+      align-items: center;
+    }
+    .state-excited .eye-glint,
+    .state-excited .eye-glint-sub { display: none; }
+    @keyframes spinStar {
+      from { transform: rotate(-10deg) scale(0.95); }
+      to { transform: rotate(10deg) scale(1.12); }
+    }
+
+    /* 6. びっくり（縦長おめめ＆小さい瞳） */
+    .state-surprised .robo-eye {
+      animation: none;
+      width: 76px;
+      height: 118px;
+      border-radius: 45%;
+    }
+    .state-surprised .eye-glint {
+      width: 16px;
       height: 16px;
-      background: #ff3385;
-      border-radius: 10px;
-      margin-top: -8px;
-      z-index: 3;
-      display: flex;
-      justify-content: center;
-      align-items: center;
-      box-shadow: 0 3px 6px rgba(0,0,0,0.2);
+      top: 44px;
+      left: 30px;
     }
-    .paw-badge {
-      width: 34px;
-      height: 36px;
-      background: linear-gradient(180deg, #ff66a3 0%, #e6005c 100%);
-      border: 3px solid #ffe66d;
-      border-radius: 8px 8px 18px 18px;
-      display: flex;
-      justify-content: center;
-      align-items: center;
-      font-size: 16px;
-      margin-top: 10px;
-      box-shadow: 0 3px 8px rgba(0,0,0,0.25);
-    }
+    .state-surprised .eye-glint-sub { display: none; }
 
-    /* 吹き出し */
-    .speech-bubble {
-      margin-top: 22px;
-      padding: 10px 18px;
-      background: rgba(255, 255, 255, 0.95);
-      color: #5c1a3c;
-      border: 3px solid #ff85b3;
-      border-radius: 22px;
-      font-size: 15px;
+    /* 7. おねむ（半目・リラックス） */
+    .state-sleepy .robo-eye {
+      animation: none;
+      height: 22px;
+      border-radius: 12px;
+      opacity: 0.65;
+    }
+    .state-sleepy .eye-glint,
+    .state-sleepy .eye-glint-sub { display: none; }
+
+    /* デジタルチーク（照れ・喜び時に点灯） */
+    .cheeks-row {
+      display: flex;
+      justify-content: space-between;
+      width: 240px;
+      margin-top: 4px;
+      opacity: 0;
+      transition: opacity 0.3s ease;
+    }
+    .cheeks-row.show { opacity: 1; }
+    .digital-cheek {
+      color: #ff3385;
+      font-size: 18px;
       font-weight: bold;
-      max-width: 90%;
-      text-align: center;
-      min-height: 44px;
-      box-shadow: 0 5px 14px rgba(140, 40, 85, 0.18);
+      letter-spacing: 3px;
+      text-shadow: 0 0 10px #ff4da6;
     }
 
-    /* 下部操作ボタン */
+    /* 吹き出し（黒背景に映えるネオン枠） */
+    .speech-bubble {
+      margin-top: 24px;
+      padding: 10px 18px;
+      background: #0d0509;
+      color: #ffcce6;
+      border: 1.5px solid #661a40;
+      border-radius: 18px;
+      font-size: 14px;
+      max-width: 88%;
+      text-align: center;
+      min-height: 40px;
+      box-shadow: 0 0 14px rgba(255, 77, 166, 0.15);
+    }
+
+    /* 下部操作ボタン（黒に溶け込むダークUI） */
     .controls {
       width: 100%;
-      padding: 10px 8px 14px;
-      background: rgba(120, 30, 75, 0.22);
-      backdrop-filter: blur(4px);
+      padding: 8px 8px 14px;
       display: flex;
       flex-wrap: wrap;
       gap: 6px;
       justify-content: center;
     }
     button {
-      border: none;
-      border-radius: 14px;
-      padding: 8px 11px;
-      font-size: 13px;
+      border: 1px solid #331424;
+      border-radius: 12px;
+      padding: 7px 10px;
+      font-size: 12px;
       font-weight: bold;
-      color: #5c1a3c;
-      background: #fff;
-      box-shadow: 0 3px 6px rgba(0,0,0,0.16);
+      color: #cc7a9e;
+      background: #12060c;
       cursor: pointer;
     }
-    button:active { transform: scale(0.95); }
-    button.primary { background: #ffe66d; }
-    button.stop { background: #ff4d6d; color: #fff; }
-    button.mini { padding: 4px 9px; font-size: 12px; border-radius: 10px; }
+    button:active { transform: scale(0.95); background: #260d19; }
+    button.primary {
+      border-color: #ff4da6;
+      color: #ffb3d9;
+      background: #240916;
+      box-shadow: 0 0 10px rgba(255, 77, 166, 0.25);
+    }
+    button.stop {
+      border-color: #801a2b;
+      color: #ff6680;
+    }
+    button.mini { padding: 4px 8px; font-size: 11px; border-radius: 9px; }
 
     /* 設定モーダル */
     .modal {
       display: none;
       position: fixed;
       inset: 0;
-      background: rgba(0,0,0,0.65);
+      background: rgba(0,0,0,0.85);
       justify-content: center;
       align-items: center;
       padding: 20px;
       z-index: 100;
     }
     .modal-content {
-      background: #fff;
-      color: #333;
+      background: #14080e;
+      border: 1px solid #ff4da6;
+      color: #ffcce6;
       padding: 20px;
-      border-radius: 18px;
+      border-radius: 16px;
       width: 100%;
       max-width: 400px;
     }
@@ -350,7 +383,9 @@
       width: 100%;
       padding: 10px;
       margin: 10px 0 16px;
-      border: 1px solid #ccc;
+      background: #000;
+      color: #fff;
+      border: 1px solid #661a40;
       border-radius: 8px;
       font-size: 14px;
     }
@@ -358,40 +393,47 @@
 </head>
 <body>
   <div class="status-bar">
-    <span>🐾 Skye Pet</span>
+    <span>🐾 SKYE-BOT</span>
     <div class="status-right">
-      <span id="bleStatus" class="badge">BLE: 未接続</span>
+      <span id="bleStatus" class="badge">BLE: OFF</span>
       <button class="mini" onclick="openSettings()">⚙️ 設定</button>
     </div>
   </div>
 
   <div class="face-area" onclick="startListening()">
-    <div class="goggles">
-      <div class="goggle-lens"></div>
-      <div class="goggle-lens"></div>
+    <div id="goggleVisor" class="goggle-visor">
+      <div class="visor-arc"></div>
+      <div class="visor-arc"></div>
     </div>
-    <div class="head-wrapper">
-      <div id="leftEar" class="ear left"></div>
-      <div class="head">
-        <div class="eyes">
-          <div id="leftEye" class="eye"></div>
-          <div id="rightEye" class="eye"></div>
-        </div>
-        <div class="muzzle">
-          <div class="cheeks">
-            <div class="cheek"></div>
-            <div class="cheek"></div>
-          </div>
-          <div class="nose"></div>
-          <div id="mouth" class="mouth"></div>
+
+    <div id="eyesStage" class="eyes-stage">
+      <!-- 左目 -->
+      <div class="robo-eye-wrap left-eye">
+        <div class="lash l1"></div>
+        <div class="lash l2"></div>
+        <div class="robo-eye">
+          <div class="eye-glint"></div>
+          <div class="eye-glint-sub"></div>
         </div>
       </div>
-      <div id="rightEar" class="ear right"></div>
+
+      <!-- 右目 -->
+      <div class="robo-eye-wrap right-eye">
+        <div class="lash l1"></div>
+        <div class="lash l2"></div>
+        <div class="robo-eye">
+          <div class="eye-glint"></div>
+          <div class="eye-glint-sub"></div>
+        </div>
+      </div>
     </div>
-    <div class="collar">
-      <div class="paw-badge">🐾</div>
+
+    <div id="cheeksRow" class="cheeks-row">
+      <span class="digital-cheek">///</span>
+      <span class="digital-cheek">///</span>
     </div>
-    <div id="bubble" class="speech-bubble">Tap my face and talk to me!</div>
+
+    <div id="bubble" class="speech-bubble">Tap my eyes to talk!</div>
   </div>
 
   <div class="controls">
@@ -404,9 +446,9 @@
 
   <div id="settingsModal" class="modal">
     <div class="modal-content">
-      <h3>Gemini API キー設定</h3>
-      <p style="font-size:13px; color:#666;">Google AI Studioの「AIzaSy...」から始まるキーを貼り付けてください。</p>
-      <input type="password" id="apiKeyInput" placeholder="AIzaSy..." />
+      <h3 style="margin-top:0;">Gemini API キー設定</h3>
+      <p style="font-size:13px; color:#b3668c;">Google AI StudioのAPIキーを貼り付けてください。</p>
+      <input type="password" id="apiKeyInput" placeholder="AQ.... / AIzaSy..." />
       <div style="display:flex; gap:10px; justify-content:flex-end;">
         <button onclick="closeSettings()">閉じる</button>
         <button class="primary" onclick="saveSettings()">保存</button>
@@ -420,17 +462,17 @@
     let bleCharacteristic = null;
     let activeRecognition = null;
     let listenTimeout = null;
+    let idleTimer = null;
+    let lookInterval = null;
     let selectedVoice = null;
+    let currentState = "normal";
 
     const bubble = document.getElementById('bubble');
-    const leftEye = document.getElementById('leftEye');
-    const rightEye = document.getElementById('rightEye');
-    const leftEar = document.getElementById('leftEar');
-    const rightEar = document.getElementById('rightEar');
-    const mouth = document.getElementById('mouth');
+    const eyesStage = document.getElementById('eyesStage');
+    const cheeksRow = document.getElementById('cheeksRow');
+    const goggleVisor = document.getElementById('goggleVisor');
     const bleStatus = document.getElementById('bleStatus');
 
-    // 自然なGoogle英語ボイスを優先して選択
     function loadNaturalVoice() {
       const voices = window.speechSynthesis.getVoices();
       if (!voices.length) return;
@@ -444,6 +486,67 @@
     window.speechSynthesis.onvoiceschanged = loadNaturalVoice;
     loadNaturalVoice();
 
+    // 待機中のキョロキョロ視線移動＆30秒後におねむモード
+    function resetIdleBehavior() {
+      clearTimeout(idleTimer);
+      idleTimer = setTimeout(() => {
+        if (currentState === "normal") {
+          setExpression("sleepy");
+          bubble.textContent = "Zzz... (Tap to wake me up!)";
+        }
+      }, 30000);
+    }
+
+    setInterval(() => {
+      if (currentState === "normal") {
+        const rx = (Math.random() - 0.5) * 26;
+        const ry = (Math.random() - 0.5) * 14;
+        eyesStage.style.transform = `translate(${rx}px, ${ry}px)`;
+        setTimeout(() => {
+          if (currentState === "normal") {
+            eyesStage.style.transform = "translate(0px, 0px)";
+          }
+        }, 1200);
+      }
+    }, 4200);
+
+    function setExpression(state) {
+      currentState = state;
+      eyesStage.className = "eyes-stage";
+      eyesStage.style.transform = "translate(0px, 0px)";
+      cheeksRow.classList.remove("show");
+      goggleVisor.classList.remove("active");
+
+      if (state === "listening") {
+        eyesStage.classList.add("state-listening");
+        goggleVisor.classList.add("active");
+      } else if (state === "thinking") {
+        eyesStage.classList.add("state-thinking");
+      } else if (state === "happy") {
+        eyesStage.classList.add("state-happy", "bounce");
+        cheeksRow.classList.add("show");
+        goggleVisor.classList.add("active");
+      } else if (state === "love") {
+        eyesStage.classList.add("state-love", "bounce");
+        cheeksRow.classList.add("show");
+      } else if (state === "excited") {
+        eyesStage.classList.add("state-excited", "bounce");
+        cheeksRow.classList.add("show");
+        goggleVisor.classList.add("active");
+      } else if (state === "surprised") {
+        eyesStage.classList.add("state-surprised");
+      } else if (state === "sleepy") {
+        eyesStage.classList.add("state-sleepy");
+      } else if (state === "talking") {
+        eyesStage.classList.add("bounce");
+        cheeksRow.classList.add("show");
+      }
+
+      if (state === "normal") {
+        resetIdleBehavior();
+      }
+    }
+
     async function connectBLE() {
       try {
         bubble.textContent = "Searching for AI-Pet-Skye...";
@@ -455,12 +558,12 @@
         const service = await server.getPrimaryService(SERVICE_UUID);
         bleCharacteristic = await service.getCharacteristic(CHARACTERISTIC_UUID);
 
-        bleStatus.textContent = "BLE: 接続済み";
+        bleStatus.textContent = "BLE: ON";
         bleStatus.classList.add("connected");
-        speakAndMove("Yay! I'm ready to play!", "H");
+        speakAndMove("Yay! I'm ready to play!", "EXCITED", "H");
 
         device.addEventListener('gattserverdisconnected', () => {
-          bleStatus.textContent = "BLE: 切断";
+          bleStatus.textContent = "BLE: OFF";
           bleStatus.classList.remove("connected");
           bleCharacteristic = null;
         });
@@ -479,44 +582,26 @@
       }
     }
 
-    function setExpression(state) {
-      leftEye.className = "eye";
-      rightEye.className = "eye";
-      leftEar.className = "ear left";
-      rightEar.className = "ear right";
-      mouth.className = "mouth";
-      if (state === "happy") {
-        leftEye.classList.add("happy");
-        rightEye.classList.add("happy");
-        leftEar.classList.add("wiggle");
-        rightEar.classList.add("wiggle");
-      } else if (state === "listening") {
-        leftEye.classList.add("listening");
-        rightEye.classList.add("listening");
-      } else if (state === "talking") {
-        mouth.classList.add("talking");
-      }
-    }
-
-    function speakAndMove(text, actionCmd) {
+    function speakAndMove(text, emote, actionCmd) {
       bubble.textContent = text;
-      setExpression("talking");
+      const targetEmote = emote ? emote.toLowerCase() : "happy";
+      setExpression(targetEmote);
+
       if (actionCmd && actionCmd !== "NONE") {
         sendCommand(actionCmd);
       }
+
       window.speechSynthesis.cancel();
       if (!selectedVoice) loadNaturalVoice();
 
       const utter = new SpeechSynthesisUtterance(text);
       if (selectedVoice) utter.voice = selectedVoice;
       utter.lang = "en-US";
-      // 機械声にならない自然な高さとスピード
       utter.pitch = 1.08;
       utter.rate = 0.98;
 
       const finishSpeaking = () => {
-        setExpression(actionCmd === "H" ? "happy" : "normal");
-        setTimeout(() => setExpression("normal"), 2500);
+        setTimeout(() => setExpression("normal"), 2800);
       };
       utter.onend = finishSpeaking;
       utter.onerror = finishSpeaking;
@@ -524,6 +609,7 @@
     }
 
     function startListening() {
+      resetIdleBehavior();
       const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
       if (!SpeechRecognition) {
         bubble.textContent = "Speech recognition not supported.";
@@ -549,7 +635,7 @@
         if (!gotResult) {
           try { recognition.stop(); } catch (e) {}
           setExpression("normal");
-          bubble.textContent = "Tap my face and try again!";
+          bubble.textContent = "Tap my eyes to talk!";
         }
       }, 8000);
 
@@ -557,6 +643,7 @@
         gotResult = true;
         clearTimeout(listenTimeout);
         const userText = event.results[0][0].transcript;
+        setExpression("thinking");
         bubble.textContent = "Thinking... (" + userText + ")";
         await handleUserSpeech(userText);
       };
@@ -565,14 +652,14 @@
         gotResult = true;
         clearTimeout(listenTimeout);
         setExpression("normal");
-        bubble.textContent = "Tap my face and try again! (" + event.error + ")";
+        bubble.textContent = "Tap my eyes to talk! (" + event.error + ")";
       };
 
       recognition.onend = () => {
         clearTimeout(listenTimeout);
         if (!gotResult) {
           setExpression("normal");
-          bubble.textContent = "Tap my face and try again!";
+          bubble.textContent = "Tap my eyes to talk!";
         }
       };
 
@@ -582,55 +669,13 @@
     async function handleUserSpeech(userText) {
       const apiKey = localStorage.getItem("GEMINI_API_KEY");
       if (!apiKey) {
-        bubble.textContent = "No API Key! Set AIzaSy... in ⚙️";
+        bubble.textContent = "No API Key! Set it in ⚙️";
+        setExpression("surprised");
         return;
       }
 
       try {
-        const prompt = `You are Skye, a cheerful, friendly puppy robot inspired by PAW Patrol. The child may speak to you in Japanese, English, or a mix of both. Understand what they said, and ALWAYS reply in 1 or 2 very short, simple, energetic English sentences (never reply in Japanese). At the very end of your reply, append exactly one action tag from: [ACTION:F] (come closer/move forward), [ACTION:H] (happy wiggle), [ACTION:L] (turn left), [ACTION:R] (turn right), or [ACTION:NONE]. Child said: "${userText}"`;
-
-        const res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${encodeURIComponent(apiKey)}`, {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({
-            contents: [{ parts: [{ text: prompt }] }]
-          })
-        });
-        const data = await res.json();
-
-        if (!res.ok) {
-          const errMsg = data.error?.message || ("HTTP " + res.status);
-          bubble.textContent = "API Error: " + errMsg;
-          return;
-        }
-
-        let reply = data.candidates?.[0]?.content?.parts?.[0]?.text || "Let's play! [ACTION:H]";
-
-        let action = "NONE";
-        const match = reply.match(/\[ACTION:(F|H|L|R|NONE)\]/);
-        if (match) {
-          action = match[1];
-          reply = reply.replace(match[0], "").trim();
-        }
-        speakAndMove(reply, action);
-      } catch (e) {
-        bubble.textContent = "Network Error: " + e.message;
-      }
-    }
-
-    function openSettings() {
-      document.getElementById("apiKeyInput").value = localStorage.getItem("GEMINI_API_KEY") || "";
-      document.getElementById("settingsModal").style.display = "flex";
-    }
-    function closeSettings() {
-      document.getElementById("settingsModal").style.display = "none";
-    }
-    function saveSettings() {
-      const val = document.getElementById("apiKeyInput").value.trim();
-      localStorage.setItem("GEMINI_API_KEY", val);
-      closeSettings();
-      bubble.textContent = val ? "API Key saved!" : "API Key cleared.";
-    }
-  </script>
-</body>
-</html>
+        const prompt = `You are Skye, a cute, energetic puppy robot inspired by PAW Patrol. The child may speak to you in Japanese, English, or a mix of both. Understand what they said, and ALWAYS reply in 1 or 2 very short, simple, cheerful English sentences (never reply in Japanese).
+At the very end of your reply, append TWO tags:
+1. One emotion tag from: [EMOTE:HAPPY], [EMOTE:LOVE], [EMOTE:EXCITED], [EMOTE:SURPRISED], or [EMOTE:NORMAL]
+2. One physical action tag from: [ACTION:F] (come closer), [ACTION:H] (happy wiggle), [ACTION:L] (turn left
