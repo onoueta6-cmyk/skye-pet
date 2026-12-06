@@ -36,9 +36,9 @@
       z-index: 20;
       transition: opacity 0.3s ease;
     }
-    .status-right { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; justify-content: flex-end; }
+    .status-right { display: flex; align-items: center; gap: 5px; flex-wrap: wrap; justify-content: flex-end; }
     .badge {
-      padding: 4px 9px;
+      padding: 4px 8px;
       border-radius: 10px;
       background: #14080e;
       border: 1px solid #331424;
@@ -275,7 +275,7 @@
       background: #29220a;
     }
     button.stop { border-color: #801a2b; color: #ff6680; }
-    button.mini { padding: 4px 8px; font-size: 11px; border-radius: 9px; }
+    button.mini { padding: 4px 7px; font-size: 11px; border-radius: 9px; }
 
     /* 「顔だけモード」時はUIと確認窓をすべて隠す */
     body.pure-face .status-bar,
@@ -299,7 +299,7 @@
     /* 隠しカメラ映像 */
     #camVideo, #camCanvas { display: none; }
 
-    /* テスト用カメラ確認窓（左下に小さく表示） */
+    /* テスト用カメラ確認窓 */
     #debugBox {
       display: none;
       position: fixed;
@@ -340,6 +340,7 @@
     <span>🐾 SKYE-BOT</span>
     <div class="status-right">
       <span id="bleStatus" class="badge">BLE: OFF</span>
+      <button id="contBtn" class="mini active-btn" onclick="toggleContinuous()">🎙️ 連続: ON</button>
       <button id="camBtn" class="mini" onclick="toggleCamera()">👁️ 顔追尾: OFF</button>
       <button id="debugBtn" class="mini" onclick="toggleDebug()">📹 確認窓</button>
       <button class="mini" onclick="toggleFullscreen()">⛶ 全画面</button>
@@ -385,7 +386,7 @@
 
   <div class="controls">
     <button onclick="connectBLE()">🔗 BT接続</button>
-    <button class="primary" onclick="startListening()">🎤 話す</button>
+    <button class="primary" onclick="startListening(true)">🎤 話す</button>
     <button onclick="sendCommand('F')">⬆ 前進</button>
     <button onclick="sendCommand('H')">🎀 フリフリ</button>
     <button class="stop" onclick="sendCommand('S')">⏹ 停止</button>
@@ -409,10 +410,17 @@
     let bleCharacteristic = null;
     let activeRecognition = null;
     let listenTimeout = null;
+    let restartListenTimer = null;
     let dozeTimer = null;
     let deepSleepTimer = null;
     let selectedVoice = null;
     let currentState = "normal";
+
+    // 連続会話（ハンズフリー）用の状態管理
+    let continuousMode = true;
+    let sessionActive = false;
+    let lastInteractionTime = Date.now();
+    let isSpeakingNow = false;
 
     // カメラ・顔認識用の状態管理
     let cameraWantOn = false;
@@ -423,7 +431,6 @@
     let faceDetectedNow = false;
     let lastGreetTime = 0;
 
-    // スムージング用座標（0.5が中央）
     let smoothX = 0.5;
     let smoothY = 0.5;
 
@@ -435,6 +442,7 @@
     const rightCheek = document.getElementById('rightCheek');
     const goggleVisor = document.getElementById('goggleVisor');
     const bleStatus = document.getElementById('bleStatus');
+    const contBtn = document.getElementById('contBtn');
     const camBtn = document.getElementById('camBtn');
     const debugBtn = document.getElementById('debugBtn');
     const debugBox = document.getElementById('debugBox');
@@ -450,6 +458,20 @@
         faceDetector = new FaceDetector({ fastMode: true, maxDetectedFaces: 1 });
       } catch (e) {
         faceDetector = null;
+      }
+    }
+
+    function toggleContinuous() {
+      continuousMode = !continuousMode;
+      if (continuousMode) {
+        contBtn.textContent = "🎙️ 連続: ON";
+        contBtn.classList.add("active-btn");
+        bubble.textContent = "Continuous talk ON! Tap my face once.";
+      } else {
+        contBtn.textContent = "🎙️ 連続: OFF";
+        contBtn.classList.remove("active-btn");
+        stopListeningForce();
+        bubble.textContent = "Tap-to-talk mode.";
       }
     }
 
@@ -496,6 +518,7 @@
     }
 
     function resetIdleBehavior() {
+      lastInteractionTime = Date.now();
       clearTimeout(dozeTimer);
       clearTimeout(deepSleepTimer);
 
@@ -503,15 +526,16 @@
         startCameraHardware();
       }
 
+      // 30秒無操作で連続会話を終了し、パターンB（お出迎え待機）へ
       dozeTimer = setTimeout(() => {
-        if (currentState === "normal") {
-          setExpression("sleepy");
-          bubble.textContent = cameraWantOn
-            ? "Zzz... (Watching for you!)"
-            : "Zzz... (Tap to wake me up!)";
-        }
+        stopListeningForce();
+        setExpression("sleepy");
+        bubble.textContent = cameraWantOn
+          ? "Zzz... (Watching for you!)"
+          : "Zzz... (Tap to wake me up!)";
       }, 30000);
 
+      // 2分無操作でパターンA（完全スリープ・カメラ停止）へ
       deepSleepTimer = setTimeout(() => {
         if (currentState === "sleepy") {
           stopCameraHardware();
@@ -601,7 +625,6 @@
         } catch (e) {}
       }
 
-      // FaceDetector未検出または非対応時は「静止していても追える肌色重心検出」を実行
       if (targetX === null) {
         const frame = camCtx.getImageData(0, 0, w, h).data;
         let sumX = 0, sumY = 0, count = 0;
@@ -609,7 +632,6 @@
           for (let x = 0; x < w; x += 2) {
             const i = (y * w + x) * 4;
             const r = frame[i], g = frame[i + 1], b = frame[i + 2];
-            // 肌色判定（照明変化に強いYCbCr近似＋RGB比）
             const isSkin = (
               r > 80 && g > 35 && b > 15 &&
               r > g && r > b &&
@@ -623,14 +645,12 @@
             }
           }
         }
-        // 画面の1.5%以上の肌色領域があれば顔とみなす（静止していても維持）
         if (count > 70) {
           targetX = 1 - (sumX / count / w);
           targetY = (sumY / count / h);
         }
       }
 
-      // テスト用確認窓の描画
       if (showDebug) {
         debugCtx.save();
         debugCtx.scale(-1, 1);
@@ -645,11 +665,9 @@
           camBtn.className = "mini active-btn";
         }
 
-        // ガタつきを防ぐため滑らかに補間
         smoothX += (targetX - smoothX) * 0.35;
         smoothY += (targetY - smoothY) * 0.35;
 
-        // 確認窓にピンクの照準（＋）を描画
         if (showDebug) {
           const dx = smoothX * w;
           const dy = smoothY * h;
@@ -664,7 +682,6 @@
           debugCtx.stroke();
         }
 
-        // 視線を人の方向へ大きく移動（横最大±80px、縦最大±32px＋黒目も移動）
         const offsetX = (smoothX - 0.5) * 160;
         const offsetY = (smoothY - 0.5) * 64;
         if (currentState !== "sleepy") {
@@ -676,14 +693,13 @@
           glints.forEach(g => g.style.transform = `translate(${pupilX.toFixed(1)}px, ${pupilY.toFixed(1)}px)`);
         }
 
-        // おねむ待機中に顔を見つけたら自動起床
         if (currentState === "sleepy") {
           setExpression("normal");
           resetIdleBehavior();
           const now = Date.now();
           if (now - lastGreetTime > 15000) {
             lastGreetTime = now;
-            speakAndMove("Hi there! Want to play with me?", "HAPPY", "H");
+            speakAndMove("Hi there! Want to play with me?", "HAPPY", "H", false);
           } else {
             bubble.textContent = "I see you! Tap my face to talk!";
           }
@@ -699,7 +715,6 @@
       scheduleNextTrack();
     }
 
-    // カメラOFF時または顔が見えない時のランダム視線移動
     setInterval(() => {
       if (currentState === "normal" && !faceDetectedNow) {
         const rx = (Math.random() - 0.5) * 44;
@@ -754,16 +769,14 @@
         eyesStage.classList.add("state-sleepy");
         cuteMouth.textContent = "ε";
       }
-
-      if (state === "normal") resetIdleBehavior();
     }
 
     function handleFaceTap() {
       if (currentState === "sleepy") {
         setExpression("normal");
-        resetIdleBehavior();
       }
-      startListening();
+      resetIdleBehavior();
+      startListening(true);
     }
 
     async function connectBLE() {
@@ -779,7 +792,8 @@
 
         bleStatus.textContent = "BLE: ON";
         bleStatus.classList.add("connected");
-        speakAndMove("Yay! I'm ready to play!", "EXCITED", "H");
+        resetIdleBehavior();
+        speakAndMove("Yay! I'm ready to play!", "EXCITED", "H", true);
 
         device.addEventListener('gattserverdisconnected', () => {
           bleStatus.textContent = "BLE: OFF";
@@ -801,7 +815,9 @@
       }
     }
 
-    function speakAndMove(text, emote, actionCmd) {
+    function speakAndMove(text, emote, actionCmd, resumeAfter = true) {
+      isSpeakingNow = true;
+      stopListeningOnly();
       bubble.textContent = text;
       const targetEmote = emote ? emote.toLowerCase() : "happy";
       setExpression(targetEmote);
@@ -811,7 +827,29 @@
         sendCommand(actionCmd);
       }
 
-      if (!('speechSynthesis' in window)) return;
+      const afterSpeech = () => {
+        isSpeakingNow = false;
+        cuteMouth.classList.remove("talking");
+        if (resumeAfter && continuousMode && sessionActive) {
+          // 喋り終わったら0.5秒後に自動で次の音声を待ち受け
+          restartListenTimer = setTimeout(() => {
+            if (continuousMode && sessionActive && !isSpeakingNow && currentState !== "sleepy") {
+              startListening(false);
+            }
+          }, 500);
+        } else {
+          setTimeout(() => {
+            if (!isSpeakingNow && currentState !== "listening" && currentState !== "sleepy") {
+              setExpression("normal");
+            }
+          }, 2200);
+        }
+      };
+
+      if (!('speechSynthesis' in window)) {
+        afterSpeech();
+        return;
+      }
       if (!selectedVoice) loadNaturalVoice();
 
       const startSpeak = () => {
@@ -820,13 +858,8 @@
         utter.lang = "en-US";
         utter.pitch = 1.08;
         utter.rate = 0.98;
-
-        const finishSpeaking = () => {
-          cuteMouth.classList.remove("talking");
-          setTimeout(() => setExpression("normal"), 2800);
-        };
-        utter.onend = finishSpeaking;
-        utter.onerror = finishSpeaking;
+        utter.onend = afterSpeech;
+        utter.onerror = afterSpeech;
         window.speechSynthesis.speak(utter);
       };
 
@@ -838,18 +871,34 @@
       }
     }
 
-    function startListening() {
-      resetIdleBehavior();
+    function stopListeningOnly() {
+      clearTimeout(listenTimeout);
+      clearTimeout(restartListenTimer);
+      if (activeRecognition) {
+        try { activeRecognition.abort(); } catch (e) {}
+        activeRecognition = null;
+      }
+    }
+
+    function stopListeningForce() {
+      sessionActive = false;
+      stopListeningOnly();
+    }
+
+    function startListening(isManualTap = false) {
+      if (isSpeakingNow) return;
+      if (isManualTap) {
+        sessionActive = true;
+        resetIdleBehavior();
+      }
+
       const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
       if (!SpeechRecognition) {
         bubble.textContent = "Speech recognition not supported.";
         return;
       }
 
-      if (activeRecognition) {
-        try { activeRecognition.abort(); } catch (e) {}
-      }
-      clearTimeout(listenTimeout);
+      stopListeningOnly();
 
       const recognition = new SpeechRecognition();
       activeRecognition = recognition;
@@ -859,20 +908,29 @@
 
       let gotResult = false;
       setExpression("listening");
-      bubble.textContent = "Listening... (日本語・英語OK!)";
+      bubble.textContent = continuousMode ? "Listening... (Continuous)" : "Listening... (日本語・英語OK!)";
 
       listenTimeout = setTimeout(() => {
         if (!gotResult) {
           try { recognition.stop(); } catch (e) {}
-          setExpression("normal");
-          bubble.textContent = "Tap my face to talk!";
         }
-      }, 8000);
+      }, 7500);
 
       recognition.onresult = async (event) => {
         gotResult = true;
         clearTimeout(listenTimeout);
+        resetIdleBehavior();
         const userText = event.results[0][0].transcript;
+
+        // 「バイバイ / おやすみ」で連続会話を終了してスリープへ
+        const lower = userText.toLowerCase();
+        if (userText.includes("バイバイ") || userText.includes("おやすみ") || lower.includes("bye") || lower.includes("sleep")) {
+          stopListeningForce();
+          speakAndMove("Bye-bye! Have a wonderful day!", "HAPPY", "H", false);
+          setTimeout(() => setExpression("sleepy"), 2800);
+          return;
+        }
+
         setExpression("thinking");
         bubble.textContent = "Thinking... (" + userText + ")";
         await handleUserSpeech(userText);
@@ -881,24 +939,50 @@
       recognition.onerror = (event) => {
         gotResult = true;
         clearTimeout(listenTimeout);
-        setExpression("normal");
-        bubble.textContent = "Tap my face to talk! (" + event.error + ")";
+        if (event.error === "not-allowed" || event.error === "service-not-allowed") {
+          stopListeningForce();
+          setExpression("surprised");
+          bubble.textContent = "Mic permission denied.";
+          return;
+        }
+        handleListenIdleEnd();
       };
 
       recognition.onend = () => {
         clearTimeout(listenTimeout);
         if (!gotResult) {
-          setExpression("normal");
-          bubble.textContent = "Tap my face to talk!";
+          handleListenIdleEnd();
         }
       };
 
-      recognition.start();
+      try {
+        recognition.start();
+      } catch (e) {
+        setExpression("normal");
+      }
+    }
+
+    function handleListenIdleEnd() {
+      // 30秒以内かつ連続モードONなら自動でマイクを再待機
+      if (continuousMode && sessionActive && !isSpeakingNow && (Date.now() - lastInteractionTime < 30000)) {
+        restartListenTimer = setTimeout(() => {
+          if (continuousMode && sessionActive && !isSpeakingNow && currentState !== "sleepy") {
+            startListening(false);
+          }
+        }, 350);
+      } else {
+        sessionActive = false;
+        if (currentState !== "sleepy") {
+          setExpression("normal");
+          bubble.textContent = "Tap my face to talk!";
+        }
+      }
     }
 
     async function handleUserSpeech(userText) {
       const apiKey = localStorage.getItem("GEMINI_API_KEY");
       if (!apiKey) {
+        stopListeningForce();
         bubble.textContent = "No API Key! Set it in ⚙️";
         setExpression("surprised");
         return;
@@ -922,6 +1006,7 @@ Child said: "${userText}"`;
         const data = await res.json();
 
         if (!res.ok) {
+          stopListeningForce();
           const errMsg = data.error?.message || ("HTTP " + res.status);
           bubble.textContent = "API Error: " + errMsg;
           setExpression("surprised");
@@ -944,14 +1029,16 @@ Child said: "${userText}"`;
           reply = reply.replace(actionMatch[0], "");
         }
 
-        speakAndMove(reply.trim(), emote, action);
+        speakAndMove(reply.trim(), emote, action, true);
       } catch (e) {
+        stopListeningForce();
         bubble.textContent = "Network Error: " + e.message;
         setExpression("surprised");
       }
     }
 
     function openSettings() {
+      stopListeningForce();
       document.getElementById("apiKeyInput").value = localStorage.getItem("GEMINI_API_KEY") || "";
       document.getElementById("settingsModal").style.display = "flex";
     }
