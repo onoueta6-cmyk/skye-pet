@@ -417,6 +417,7 @@
     let activeRecognition = null;
     let listenTimeout = null;
     let restartListenTimer = null;
+    let speechFallbackTimer = null;
     let dozeTimer = null;
     let deepSleepTimer = null;
     let selectedVoice = null;
@@ -646,7 +647,6 @@
           setExpression("normal");
         }
         resetIdleBehavior();
-        // 全画面切り替え直後のAndroid音声認識の引っかかりを防ぐため少し待ってから自動起動
         setTimeout(() => {
           if (!isSpeakingNow) {
             startListening(true);
@@ -1025,6 +1025,7 @@
     }
 
     function speakAndMove(text, emote, actionCmd, resumeAfter = true) {
+      clearTimeout(speechFallbackTimer);
       isSpeakingNow = true;
       stopListeningOnly();
       bubble.textContent = text;
@@ -1036,7 +1037,11 @@
         sendCommand(actionCmd);
       }
 
+      let speechDone = false;
       const afterSpeech = () => {
+        if (speechDone) return;
+        speechDone = true;
+        clearTimeout(speechFallbackTimer);
         isSpeakingNow = false;
         cuteMouth.classList.remove("talking");
         if (resumeAfter && continuousMode && sessionActive) {
@@ -1059,6 +1064,10 @@
         return;
       }
       if (!selectedVoice) loadNaturalVoice();
+
+      // Android Chromeでonendが発火しないケースに備えた安全タイマー
+      const maxDuration = Math.max(3800, text.length * 130);
+      speechFallbackTimer = setTimeout(afterSpeech, maxDuration);
 
       const startSpeak = () => {
         const utter = new SpeechSynthesisUtterance(text);
@@ -1083,8 +1092,12 @@
       clearTimeout(listenTimeout);
       clearTimeout(restartListenTimer);
       if (activeRecognition) {
-        try { activeRecognition.abort(); } catch (e) {}
+        const rec = activeRecognition;
         activeRecognition = null;
+        rec.onresult = null;
+        rec.onerror = null;
+        rec.onend = null;
+        try { rec.abort(); } catch (e) {}
       }
     }
 
@@ -1122,12 +1135,13 @@
         : `Listening... (${langLabel})`;
 
       listenTimeout = setTimeout(() => {
-        if (!gotResult) {
+        if (!gotResult && activeRecognition === recognition) {
           try { recognition.stop(); } catch (e) {}
         }
       }, 7500);
 
       recognition.onresult = async (event) => {
+        if (activeRecognition !== recognition) return;
         gotResult = true;
         clearTimeout(listenTimeout);
         resetIdleBehavior();
@@ -1152,6 +1166,7 @@
       };
 
       recognition.onerror = (event) => {
+        if (activeRecognition !== recognition) return;
         gotResult = true;
         clearTimeout(listenTimeout);
         if (event.error === "not-allowed" || event.error === "service-not-allowed") {
@@ -1164,6 +1179,7 @@
       };
 
       recognition.onend = () => {
+        if (activeRecognition !== recognition) return;
         clearTimeout(listenTimeout);
         if (!gotResult) {
           handleListenIdleEnd();
@@ -1173,12 +1189,13 @@
       try {
         recognition.start();
       } catch (e) {
-        setExpression("normal");
+        if (!isSpeakingNow) setExpression("normal");
       }
     }
 
     function handleListenIdleEnd() {
-      if (continuousMode && sessionActive && !isSpeakingNow && (Date.now() - lastInteractionTime < 30000)) {
+      if (isSpeakingNow) return;
+      if (continuousMode && sessionActive && (Date.now() - lastInteractionTime < 30000)) {
         restartListenTimer = setTimeout(() => {
           if (continuousMode && sessionActive && !isSpeakingNow && currentState !== "sleepy") {
             startListening(false);
