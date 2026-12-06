@@ -573,4 +573,109 @@
         if (!gotResult) {
           try { recognition.stop(); } catch (e) {}
           setExpression("normal");
-          bubble.textContent = "Tap my 
+          bubble.textContent = "Tap my face to talk!";
+        }
+      }, 8000);
+
+      recognition.onresult = async (event) => {
+        gotResult = true;
+        clearTimeout(listenTimeout);
+        const userText = event.results[0][0].transcript;
+        setExpression("thinking");
+        bubble.textContent = "Thinking... (" + userText + ")";
+        await handleUserSpeech(userText);
+      };
+
+      recognition.onerror = (event) => {
+        gotResult = true;
+        clearTimeout(listenTimeout);
+        setExpression("normal");
+        bubble.textContent = "Tap my face to talk! (" + event.error + ")";
+      };
+
+      recognition.onend = () => {
+        clearTimeout(listenTimeout);
+        if (!gotResult) {
+          setExpression("normal");
+          bubble.textContent = "Tap my face to talk!";
+        }
+      };
+
+      recognition.start();
+    }
+
+    async function handleUserSpeech(userText) {
+      const apiKey = localStorage.getItem("GEMINI_API_KEY");
+      if (!apiKey) {
+        bubble.textContent = "No API Key! Set it in ⚙️";
+        setExpression("surprised");
+        return;
+      }
+
+      try {
+        const prompt = `You are Skye, a cute, energetic puppy robot inspired by PAW Patrol. The child may speak to you in Japanese, English, or a mix of both. Understand what they said, and ALWAYS reply in 1 or 2 very short, simple, cheerful English sentences (never reply in Japanese).
+At the very end of your reply, append TWO tags:
+1. One emotion tag from: [EMOTE:HAPPY], [EMOTE:LOVE], [EMOTE:EXCITED], [EMOTE:SURPRISED], or [EMOTE:NORMAL]
+2. One physical action tag from: [ACTION:F] (come closer), [ACTION:H] (happy wiggle), [ACTION:L] (turn left), [ACTION:R] (turn right), or [ACTION:NONE]
+Example output: Yay! I love flying high in the sky! [EMOTE:EXCITED] [ACTION:H]
+Child said: "${userText}"`;
+
+        const res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:generateContent?key=${encodeURIComponent(apiKey)}`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            contents: [{ parts: [{ text: prompt }] }]
+          })
+        });
+        const data = await res.json();
+
+        if (!res.ok) {
+          const errMsg = data.error?.message || ("HTTP " + res.status);
+          bubble.textContent = "API Error: " + errMsg;
+          setExpression("surprised");
+          return;
+        }
+
+        let reply = data.candidates?.[0]?.content?.parts?.[0]?.text || "Let's play! [EMOTE:HAPPY] [ACTION:H]";
+
+        let emote = "HAPPY";
+        const emoteMatch = reply.match(/\[EMOTE:(HAPPY|LOVE|EXCITED|SURPRISED|NORMAL)\]/);
+        if (emoteMatch) {
+          emote = emoteMatch[1];
+          reply = reply.replace(emoteMatch[0], "");
+        }
+
+        let action = "NONE";
+        const actionMatch = reply.match(/\[ACTION:(F|H|L|R|NONE)\]/);
+        if (actionMatch) {
+          action = actionMatch[1];
+          reply = reply.replace(actionMatch[0], "");
+        }
+
+        speakAndMove(reply.trim(), emote, action);
+      } catch (e) {
+        bubble.textContent = "Network Error: " + e.message;
+        setExpression("surprised");
+      }
+    }
+
+    function openSettings() {
+      document.getElementById("apiKeyInput").value = localStorage.getItem("GEMINI_API_KEY") || "";
+      document.getElementById("settingsModal").style.display = "flex";
+    }
+    function closeSettings() {
+      document.getElementById("settingsModal").style.display = "none";
+    }
+    function saveSettings() {
+      const val = document.getElementById("apiKeyInput").value.trim();
+      localStorage.setItem("GEMINI_API_KEY", val);
+      closeSettings();
+      bubble.textContent = val ? "API Key saved!" : "API Key cleared.";
+      setExpression("happy");
+      setTimeout(() => setExpression("normal"), 2000);
+    }
+
+    resetIdleBehavior();
+  </script>
+</body>
+</html>
