@@ -605,6 +605,10 @@
         camVideo.srcObject = camStream;
         await camVideo.play();
         lastVideoTime = -1;
+        if (cameraWantOn) {
+          camBtn.textContent = "👁️ 探索中...";
+          camBtn.className = "mini searching-btn";
+        }
         scheduleNextTrack();
       } catch (err) {
         cameraWantOn = false;
@@ -621,6 +625,10 @@
       if (camStream) {
         camStream.getTracks().forEach(t => t.stop());
         camStream = null;
+      }
+      if (cameraWantOn) {
+        camBtn.textContent = "👁️ スリープ中";
+        camBtn.className = "mini";
       }
     }
 
@@ -951,11 +959,20 @@
         resetIdleBehavior();
         const userText = event.results[0][0].transcript;
 
+        // 「おやすみ / バイバイ」でカメラ・マイクを即座に完全停止し深いスリープへ
         const lower = userText.toLowerCase();
         if (userText.includes("バイバイ") || userText.includes("おやすみ") || lower.includes("bye") || lower.includes("sleep")) {
           stopListeningForce();
-          speakAndMove("Bye-bye! Have a wonderful day!", "HAPPY", "H", false);
-          setTimeout(() => setExpression("sleepy"), 2800);
+          clearTimeout(dozeTimer);
+          clearTimeout(deepSleepTimer);
+          speakAndMove("Bye-bye! Good night!", "HAPPY", "H", false);
+          setTimeout(() => {
+            clearTimeout(dozeTimer);
+            clearTimeout(deepSleepTimer);
+            stopCameraHardware();
+            setExpression("sleepy");
+            bubble.textContent = "Zzz... (Tap screen to wake)";
+          }, 2800);
           return;
         }
 
