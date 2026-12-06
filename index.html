@@ -65,7 +65,7 @@
       gap: 18vw;
       margin-bottom: 2vh;
       opacity: 0.35;
-      transition: opacity 0.3s ease, transform 0.18s ease-out;
+      transition: opacity 0.3s ease, transform 0.14s ease-out;
     }
     .goggle-visor.active { opacity: 0.9; }
     .visor-arc {
@@ -81,17 +81,17 @@
       display: flex;
       align-items: center;
       justify-content: center;
-      gap: 16vw;
+      gap: 14vw;
       height: min(26vw, 48vh);
-      transition: transform 0.16s ease-out;
+      transition: transform 0.12s ease-out;
     }
     .eyes-stage.bounce { animation: roboBounce 0.45s infinite alternate ease-in-out; }
     @keyframes roboBounce { from { transform: translateY(0px); } to { transform: translateY(-10px); } }
 
     .robo-eye-wrap {
       position: relative;
-      width: min(26vw, 48vh);
-      height: min(24vw, 44vh);
+      width: min(25vw, 46vh);
+      height: min(23vw, 42vh);
       display: flex;
       justify-content: center;
       align-items: center;
@@ -116,25 +116,25 @@
     }
     .eye-glint {
       position: absolute;
-      width: 26%;
-      height: 28%;
+      width: 28%;
+      height: 30%;
       background: #ffffff;
       border-radius: 50%;
-      top: 22%;
-      left: 24%;
-      box-shadow: 0 0 10px #fff;
-      transition: transform 0.15s ease-out;
+      top: 32%;
+      left: 36%;
+      box-shadow: 0 0 12px #fff;
+      transition: transform 0.12s ease-out;
     }
     .eye-glint-sub {
       position: absolute;
-      width: 11%;
-      height: 12%;
+      width: 12%;
+      height: 13%;
       background: #ffffff;
       border-radius: 50%;
-      bottom: 22%;
-      right: 22%;
+      bottom: 20%;
+      right: 24%;
       opacity: 0.9;
-      transition: transform 0.15s ease-out;
+      transition: transform 0.12s ease-out;
     }
     .lash {
       position: absolute;
@@ -193,7 +193,7 @@
       justify-content: center;
       gap: 24vw;
       margin-top: 1vh;
-      transition: transform 0.18s ease-out;
+      transition: transform 0.14s ease-out;
     }
     .soft-cheek {
       width: min(11vw, 20vh);
@@ -452,6 +452,7 @@
     const camCanvas = document.getElementById('camCanvas');
     const camCtx = camCanvas.getContext('2d', { willReadFrequently: true });
     const glints = document.querySelectorAll('.eye-glint');
+    const subGlints = document.querySelectorAll('.eye-glint-sub');
 
     if ('FaceDetector' in window) {
       try {
@@ -526,7 +527,6 @@
         startCameraHardware();
       }
 
-      // 30秒無操作で連続会話を終了し、パターンB（お出迎え待機）へ
       dozeTimer = setTimeout(() => {
         stopListeningForce();
         setExpression("sleepy");
@@ -535,7 +535,6 @@
           : "Zzz... (Tap to wake me up!)";
       }, 30000);
 
-      // 2分無操作でパターンA（完全スリープ・カメラ停止）へ
       deepSleepTimer = setTimeout(() => {
         if (currentState === "sleepy") {
           stopCameraHardware();
@@ -564,6 +563,7 @@
       mouthRow.style.transform = "translate(0px, 0px)";
       goggleVisor.style.transform = "translate(0px, 0px)";
       glints.forEach(g => g.style.transform = "translate(0px, 0px)");
+      subGlints.forEach(g => g.style.transform = "translate(0px, 0px)");
     }
 
     async function startCameraHardware() {
@@ -597,7 +597,7 @@
     function scheduleNextTrack() {
       clearTimeout(trackLoopTimer);
       if (!camStream) return;
-      const interval = (currentState === "sleepy") ? 2000 : 140;
+      const interval = (currentState === "sleepy") ? 2000 : 110;
       trackLoopTimer = setTimeout(processCameraFrame, interval);
     }
 
@@ -607,8 +607,8 @@
         return;
       }
 
-      const w = camCanvas.width;
-      const h = camCanvas.height;
+      const w = camCanvas.width;   // 160
+      const h = camCanvas.height;  // 120
       camCtx.drawImage(camVideo, 0, 0, w, h);
 
       let targetX = null;
@@ -625,29 +625,64 @@
         } catch (e) {}
       }
 
+      // 背景に引っ張られない「ブロック集中検出」（16x12グリッドから最大の肌色塊を特定）
       if (targetX === null) {
         const frame = camCtx.getImageData(0, 0, w, h).data;
-        let sumX = 0, sumY = 0, count = 0;
+        const cols = 16, rows = 12;
+        const cellW = w / cols, cellH = h / rows;
+        const grid = new Float32Array(cols * rows);
+
         for (let y = 0; y < h; y += 2) {
+          const gy = Math.min(rows - 1, Math.floor(y / cellH));
+          // 画面上側（顔の位置）を少し優先し、下側の手や服の影響を減らす
+          const heightWeight = (y < h * 0.75) ? 1.2 : 0.7;
           for (let x = 0; x < w; x += 2) {
             const i = (y * w + x) * 4;
             const r = frame[i], g = frame[i + 1], b = frame[i + 2];
             const isSkin = (
-              r > 80 && g > 35 && b > 15 &&
+              r > 90 && g > 40 && b > 20 &&
               r > g && r > b &&
-              (r - g) > 12 &&
-              Math.max(r, g, b) - Math.min(r, g, b) > 15
+              (r - g) > 15 &&
+              (r - b) > 22
             );
             if (isSkin) {
-              sumX += x;
-              sumY += y;
-              count++;
+              const gx = Math.min(cols - 1, Math.floor(x / cellW));
+              grid[gy * cols + gx] += heightWeight;
             }
           }
         }
-        if (count > 70) {
-          targetX = 1 - (sumX / count / w);
-          targetY = (sumY / count / h);
+
+        // 最も密度が高い中心ブロックを探す
+        let bestScore = 0, bestGx = -1, bestGy = -1;
+        for (let gy = 0; gy < rows; gy++) {
+          for (let gx = 0; gx < cols; gx++) {
+            const s = grid[gy * cols + gx];
+            if (s > bestScore) {
+              bestScore = s;
+              bestGx = gx;
+              bestGy = gy;
+            }
+          }
+        }
+
+        // 最大ブロックの周辺3x3マスだけで重心を計算（離れた場所の壁や手を無視）
+        if (bestScore >= 6) {
+          let sumX = 0, sumY = 0, totalScore = 0;
+          for (let dy = -1; dy <= 1; dy++) {
+            for (let dx = -1; dx <= 1; dx++) {
+              const nx = bestGx + dx, ny = bestGy + dy;
+              if (nx >= 0 && nx < cols && ny >= 0 && ny < rows) {
+                const s = grid[ny * cols + nx];
+                sumX += (nx + 0.5) * cellW * s;
+                sumY += (ny + 0.5) * cellH * s;
+                totalScore += s;
+              }
+            }
+          }
+          if (totalScore > 14) {
+            targetX = 1 - (sumX / totalScore / w);
+            targetY = (sumY / totalScore / h);
+          }
         }
       }
 
@@ -665,32 +700,42 @@
           camBtn.className = "mini active-btn";
         }
 
-        smoothX += (targetX - smoothX) * 0.35;
-        smoothY += (targetY - smoothY) * 0.35;
+        // 広角カメラでも端までしっかり目を向けるため、中心からのズレを2.2倍に増幅
+        const amplifiedX = Math.max(0, Math.min(1, 0.5 + (targetX - 0.5) * 2.2));
+        const amplifiedY = Math.max(0, Math.min(1, 0.5 + (targetY - 0.5) * 1.8));
+
+        smoothX += (amplifiedX - smoothX) * 0.42;
+        smoothY += (amplifiedY - smoothY) * 0.42;
 
         if (showDebug) {
-          const dx = smoothX * w;
-          const dy = smoothY * h;
+          const dx = (1 - (targetX - 0.5)) * w;
+          const rawDx = targetX * w;
+          const rawDy = targetY * h;
           debugCtx.strokeStyle = "#ff4da6";
           debugCtx.lineWidth = 3;
           debugCtx.beginPath();
-          debugCtx.arc(dx, dy, 14, 0, Math.PI * 2);
-          debugCtx.moveTo(dx - 20, dy);
-          debugCtx.lineTo(dx + 20, dy);
-          debugCtx.moveTo(dx, dy - 20);
-          debugCtx.lineTo(dx, dy + 20);
+          debugCtx.arc(rawDx, rawDy, 14, 0, Math.PI * 2);
+          debugCtx.moveTo(rawDx - 20, rawDy);
+          debugCtx.lineTo(rawDx + 20, rawDy);
+          debugCtx.moveTo(rawDx, rawDy - 20);
+          debugCtx.lineTo(rawDx, rawDy + 20);
           debugCtx.stroke();
         }
 
-        const offsetX = (smoothX - 0.5) * 160;
-        const offsetY = (smoothY - 0.5) * 64;
+        // 21:9横長画面の端までダイナミックに視線を移動（画面幅の±16vw）
+        const normX = (smoothX - 0.5) * 2; // -1.0(左端) ～ +1.0(右端)
+        const normY = (smoothY - 0.5) * 2; // -1.0(上端) ～ +1.0(下端)
+
         if (currentState !== "sleepy") {
-          eyesStage.style.transform = `translate(${offsetX.toFixed(1)}px, ${offsetY.toFixed(1)}px)`;
-          mouthRow.style.transform = `translate(${(offsetX * 0.45).toFixed(1)}px, ${(offsetY * 0.35).toFixed(1)}px)`;
-          goggleVisor.style.transform = `translate(${(offsetX * 0.6).toFixed(1)}px, ${(offsetY * 0.5).toFixed(1)}px)`;
-          const pupilX = (smoothX - 0.5) * 28;
-          const pupilY = (smoothY - 0.5) * 18;
+          eyesStage.style.transform = `translate(${(normX * 16).toFixed(1)}vw, ${(normY * 9).toFixed(1)}vh)`;
+          mouthRow.style.transform = `translate(${(normX * 7).toFixed(1)}vw, ${(normY * 3.5).toFixed(1)}vh)`;
+          goggleVisor.style.transform = `translate(${(normX * 10).toFixed(1)}vw, ${(normY * 5).toFixed(1)}vh)`;
+
+          // 目の中のハイライト（黒目）も大きく寄せて視線方向を強調
+          const pupilX = normX * 26;
+          const pupilY = normY * 18;
           glints.forEach(g => g.style.transform = `translate(${pupilX.toFixed(1)}px, ${pupilY.toFixed(1)}px)`);
+          subGlints.forEach(g => g.style.transform = `translate(${(pupilX * 0.8).toFixed(1)}px, ${(pupilY * 0.8).toFixed(1)}px)`);
         }
 
         if (currentState === "sleepy") {
@@ -717,10 +762,10 @@
 
     setInterval(() => {
       if (currentState === "normal" && !faceDetectedNow) {
-        const rx = (Math.random() - 0.5) * 44;
-        const ry = (Math.random() - 0.5) * 18;
-        eyesStage.style.transform = `translate(${rx}px, ${ry}px)`;
-        mouthRow.style.transform = `translate(${rx * 0.4}px, ${ry * 0.3}px)`;
+        const rx = (Math.random() - 0.5) * 10;
+        const ry = (Math.random() - 0.5) * 5;
+        eyesStage.style.transform = `translate(${rx}vw, ${ry}vh)`;
+        mouthRow.style.transform = `translate(${rx * 0.4}vw, ${ry * 0.3}vh)`;
         setTimeout(() => {
           if (currentState === "normal" && !faceDetectedNow) {
             resetEyePosition();
@@ -831,7 +876,6 @@
         isSpeakingNow = false;
         cuteMouth.classList.remove("talking");
         if (resumeAfter && continuousMode && sessionActive) {
-          // 喋り終わったら0.5秒後に自動で次の音声を待ち受け
           restartListenTimer = setTimeout(() => {
             if (continuousMode && sessionActive && !isSpeakingNow && currentState !== "sleepy") {
               startListening(false);
@@ -922,7 +966,6 @@
         resetIdleBehavior();
         const userText = event.results[0][0].transcript;
 
-        // 「バイバイ / おやすみ」で連続会話を終了してスリープへ
         const lower = userText.toLowerCase();
         if (userText.includes("バイバイ") || userText.includes("おやすみ") || lower.includes("bye") || lower.includes("sleep")) {
           stopListeningForce();
@@ -963,7 +1006,6 @@
     }
 
     function handleListenIdleEnd() {
-      // 30秒以内かつ連続モードONなら自動でマイクを再待機
       if (continuousMode && sessionActive && !isSpeakingNow && (Date.now() - lastInteractionTime < 30000)) {
         restartListenTimer = setTimeout(() => {
           if (continuousMode && sessionActive && !isSpeakingNow && currentState !== "sleepy") {
