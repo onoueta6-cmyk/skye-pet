@@ -27,7 +27,7 @@
     /* 上部ステータスバー */
     .status-bar {
       width: 100%;
-      padding: 8px 16px;
+      padding: 6px 16px;
       display: flex;
       justify-content: space-between;
       align-items: center;
@@ -47,7 +47,7 @@
     }
     .badge.connected { background: #0a2918; border-color: #1f7a48; color: #2ecc71; }
 
-    /* メイン顔エリア（画面中央に大きく配置） */
+    /* メイン顔エリア（21:9横長画面いっぱいにフィット） */
     .face-area {
       flex: 1;
       width: 100%;
@@ -62,27 +62,27 @@
     /* ゴーグルLEDライン */
     .goggle-visor {
       display: flex;
-      gap: 44px;
-      margin-bottom: 14px;
-      opacity: 0.3;
+      gap: 18vw;
+      margin-bottom: 2vh;
+      opacity: 0.35;
       transition: opacity 0.3s ease;
     }
-    .goggle-visor.active { opacity: 0.85; }
+    .goggle-visor.active { opacity: 0.9; }
     .visor-arc {
-      width: 100px;
+      width: min(24vw, 44vh);
       height: 12px;
       border-top: 3px solid #ff4da6;
       border-radius: 50% 50% 0 0;
       box-shadow: 0 -2px 10px rgba(255, 77, 166, 0.5);
     }
 
-    /* 目のステージ（横向きに合わせて大きく） */
+    /* 目のステージ（横幅いっぱいに広げる） */
     .eyes-stage {
       display: flex;
       align-items: center;
       justify-content: center;
-      gap: 72px;
-      height: 165px;
+      gap: 16vw;
+      height: min(26vw, 48vh);
       transition: transform 0.35s cubic-bezier(0.22, 1, 0.36, 1);
     }
     .eyes-stage.bounce { animation: roboBounce 0.45s infinite alternate ease-in-out; }
@@ -90,18 +90,18 @@
 
     .robo-eye-wrap {
       position: relative;
-      width: 135px;
-      height: 145px;
+      width: min(26vw, 48vh);
+      height: min(24vw, 44vh);
       display: flex;
       justify-content: center;
       align-items: center;
     }
     .robo-eye {
-      width: 124px;
-      height: 138px;
+      width: 100%;
+      height: 100%;
       background: radial-gradient(circle at 45% 40%, #ffb3d9 0%, #ff4da6 55%, #e60073 100%);
       border-radius: 46%;
-      box-shadow: 0 0 32px rgba(255, 77, 166, 0.8), inset 0 0 16px rgba(255, 255, 255, 0.65);
+      box-shadow: 0 0 36px rgba(255, 77, 166, 0.8), inset 0 0 18px rgba(255, 255, 255, 0.65);
       position: relative;
       transition: all 0.22s cubic-bezier(0.34, 1.56, 0.64, 1);
       animation: blink 4.8s infinite;
@@ -116,99 +116,98 @@
     }
     .eye-glint {
       position: absolute;
-      width: 34px;
-      height: 34px;
+      width: 26%;
+      height: 28%;
       background: #ffffff;
       border-radius: 50%;
-      top: 22px;
-      left: 24px;
+      top: 16%;
+      left: 18%;
       box-shadow: 0 0 10px #fff;
     }
     .eye-glint-sub {
       position: absolute;
-      width: 14px;
-      height: 14px;
+      width: 11%;
+      height: 12%;
       background: #ffffff;
       border-radius: 50%;
-      bottom: 28px;
-      right: 26px;
+      bottom: 20%;
+      right: 20%;
       opacity: 0.9;
     }
     .lash {
       position: absolute;
-      width: 24px;
+      width: 22%;
       height: 6px;
       background: #ff4da6;
       border-radius: 4px;
       box-shadow: 0 0 12px rgba(255, 77, 166, 0.85);
     }
-    .left-eye .lash.l1 { top: 22px; left: -12px; transform: rotate(25deg); }
-    .left-eye .lash.l2 { top: 44px; left: -16px; transform: rotate(10deg); width: 18px; }
-    .right-eye .lash.l1 { top: 22px; right: -12px; transform: rotate(-25deg); }
-    .right-eye .lash.l2 { top: 44px; right: -16px; transform: rotate(-10deg); width: 18px; }
+    .left-eye .lash.l1 { top: 16%; left: -12%; transform: rotate(25deg); }
+    .left-eye .lash.l2 { top: 34%; left: -15%; transform: rotate(10deg); width: 17%; }
+    .right-eye .lash.l1 { top: 16%; right: -12%; transform: rotate(-25deg); }
+    .right-eye .lash.l2 { top: 34%; right: -15%; transform: rotate(-10deg); width: 17%; }
     @keyframes blink { 0%, 93%, 100% { transform: scaleY(1); } 96% { transform: scaleY(0.05); } }
 
     /* 表情バリエーション */
     .state-listening .robo-eye {
       animation: none;
-      width: 132px;
-      height: 146px;
+      transform: scale(1.06);
       background: radial-gradient(circle at 50% 45%, #fff0f5 0%, #ff66b2 50%, #ff1a8c 100%);
-      box-shadow: 0 0 42px rgba(255, 102, 178, 0.95), 0 0 16px #ffe66d;
+      box-shadow: 0 0 46px rgba(255, 102, 178, 0.95), 0 0 18px #ffe66d;
     }
-    .state-thinking .robo-eye { animation: pulseThink 0.8s infinite alternate; height: 112px; }
-    .state-thinking .eye-glint { top: 14px; left: 58px; }
+    .state-thinking .robo-eye { animation: pulseThink 0.8s infinite alternate; height: 82%; }
+    .state-thinking .eye-glint { top: 12%; left: 45%; }
     @keyframes pulseThink { from { opacity: 0.65; transform: scale(0.95); } to { opacity: 1; transform: scale(1.05); } }
     .state-happy .robo-eye {
       animation: none;
       background: transparent;
       box-shadow: none;
-      width: 124px;
-      height: 70px;
-      border-top: 15px solid #ff4da6;
+      width: 100%;
+      height: 55%;
+      border-top: 16px solid #ff4da6;
       border-radius: 50% 50% 0 0;
-      margin-top: 32px;
+      margin-top: 22%;
       filter: drop-shadow(0 0 14px rgba(255, 77, 166, 0.95));
     }
     .state-happy .eye-glint, .state-happy .eye-glint-sub, .state-happy .robo-eye::before { display: none; }
     .state-love .robo-eye { animation: heartBeat 0.5s infinite alternate; background: transparent; box-shadow: none; display: flex; justify-content: center; align-items: center; }
-    .state-love .robo-eye::before { content: '♥'; background: none; font-size: 128px; color: #ff3385; text-shadow: 0 0 28px #ff4da6; display: flex; justify-content: center; align-items: center; }
+    .state-love .robo-eye::before { content: '♥'; background: none; font-size: min(22vw, 42vh); color: #ff3385; text-shadow: 0 0 28px #ff4da6; display: flex; justify-content: center; align-items: center; }
     .state-love .eye-glint, .state-love .eye-glint-sub { display: none; }
     @keyframes heartBeat { from { transform: scale(0.92); } to { transform: scale(1.1); } }
     .state-excited .robo-eye { animation: spinStar 1.2s infinite alternate ease-in-out; background: transparent; box-shadow: none; }
-    .state-excited .robo-eye::before { content: '★'; background: none; font-size: 128px; color: #ffe66d; text-shadow: 0 0 28px #ff4da6, 0 0 12px #ffe66d; display: flex; justify-content: center; align-items: center; }
+    .state-excited .robo-eye::before { content: '★'; background: none; font-size: min(22vw, 42vh); color: #ffe66d; text-shadow: 0 0 28px #ff4da6, 0 0 12px #ffe66d; display: flex; justify-content: center; align-items: center; }
     .state-excited .eye-glint, .state-excited .eye-glint-sub { display: none; }
     @keyframes spinStar { from { transform: rotate(-10deg) scale(0.95); } to { transform: rotate(10deg) scale(1.12); } }
-    .state-surprised .robo-eye { animation: none; width: 108px; height: 152px; }
-    .state-surprised .eye-glint { width: 22px; height: 22px; top: 58px; left: 42px; }
+    .state-surprised .robo-eye { animation: none; width: 88%; height: 108%; }
+    .state-surprised .eye-glint { width: 18%; height: 18%; top: 40%; left: 40%; }
     .state-surprised .eye-glint-sub { display: none; }
-    .state-sleepy .robo-eye { animation: none; height: 26px; border-radius: 14px; opacity: 0.65; }
+    .state-sleepy .robo-eye { animation: none; height: 22%; border-radius: 14px; opacity: 0.65; }
     .state-sleepy .eye-glint, .state-sleepy .eye-glint-sub { display: none; }
 
-    /* 口とチーク（2枚目のイメージの可愛い ω 口を再現） */
+    /* 口とチーク（画面幅に合わせてワイドに配置） */
     .mouth-row {
       display: flex;
       align-items: center;
       justify-content: center;
-      gap: 58px;
-      margin-top: 4px;
+      gap: 24vw;
+      margin-top: 1vh;
     }
     .soft-cheek {
-      width: 46px;
-      height: 22px;
-      background: radial-gradient(circle, rgba(255, 77, 166, 0.55) 0%, rgba(255, 77, 166, 0) 75%);
+      width: min(11vw, 20vh);
+      height: min(5vw, 9vh);
+      background: radial-gradient(circle, rgba(255, 77, 166, 0.65) 0%, rgba(255, 77, 166, 0) 75%);
       border-radius: 50%;
       transition: opacity 0.3s ease, transform 0.3s ease;
     }
     .soft-cheek.bright {
-      background: radial-gradient(circle, rgba(255, 51, 133, 0.9) 0%, rgba(255, 77, 166, 0) 75%);
-      transform: scale(1.25);
+      background: radial-gradient(circle, rgba(255, 51, 133, 0.95) 0%, rgba(255, 77, 166, 0) 75%);
+      transform: scale(1.3);
     }
     .cute-mouth {
-      font-size: 38px;
+      font-size: min(6vw, 11vh);
       font-weight: bold;
       color: #ff85c0;
-      text-shadow: 0 0 14px rgba(255, 77, 166, 0.85);
+      text-shadow: 0 0 16px rgba(255, 77, 166, 0.85);
       line-height: 1;
       transition: transform 0.15s ease;
     }
@@ -221,23 +220,23 @@
       to { transform: scale(1.15, 1.35); }
     }
 
-    /* 吹き出し（邪魔にならないコンパクト表示） */
+    /* 吹き出し */
     .speech-bubble {
-      margin-top: 12px;
-      padding: 6px 16px;
+      margin-top: 1.5vh;
+      padding: 6px 18px;
       background: rgba(20, 8, 14, 0.85);
       color: #ffcce6;
       border: 1px solid #4d1430;
       border-radius: 16px;
       font-size: 13px;
-      max-width: 80%;
+      max-width: 85%;
       text-align: center;
     }
 
     /* 下部操作ボタン */
     .controls {
       width: 100%;
-      padding: 6px 12px 10px;
+      padding: 4px 12px 8px;
       display: flex;
       flex-wrap: wrap;
       gap: 8px;
@@ -272,7 +271,6 @@
       opacity: 0;
       pointer-events: none;
     }
-    /* 顔だけモード解除用の隠しエリア（左上） */
     .unhide-zone {
       display: none;
       position: fixed;
@@ -421,8 +419,8 @@
 
     setInterval(() => {
       if (currentState === "normal") {
-        const rx = (Math.random() - 0.5) * 34;
-        const ry = (Math.random() - 0.5) * 16;
+        const rx = (Math.random() - 0.5) * 44;
+        const ry = (Math.random() - 0.5) * 18;
         eyesStage.style.transform = `translate(${rx}px, ${ry}px)`;
         setTimeout(() => {
           if (currentState === "normal") {
@@ -575,109 +573,4 @@
         if (!gotResult) {
           try { recognition.stop(); } catch (e) {}
           setExpression("normal");
-          bubble.textContent = "Tap my face to talk!";
-        }
-      }, 8000);
-
-      recognition.onresult = async (event) => {
-        gotResult = true;
-        clearTimeout(listenTimeout);
-        const userText = event.results[0][0].transcript;
-        setExpression("thinking");
-        bubble.textContent = "Thinking... (" + userText + ")";
-        await handleUserSpeech(userText);
-      };
-
-      recognition.onerror = (event) => {
-        gotResult = true;
-        clearTimeout(listenTimeout);
-        setExpression("normal");
-        bubble.textContent = "Tap my face to talk! (" + event.error + ")";
-      };
-
-      recognition.onend = () => {
-        clearTimeout(listenTimeout);
-        if (!gotResult) {
-          setExpression("normal");
-          bubble.textContent = "Tap my face to talk!";
-        }
-      };
-
-      recognition.start();
-    }
-
-    async function handleUserSpeech(userText) {
-      const apiKey = localStorage.getItem("GEMINI_API_KEY");
-      if (!apiKey) {
-        bubble.textContent = "No API Key! Set it in ⚙️";
-        setExpression("surprised");
-        return;
-      }
-
-      try {
-        const prompt = `You are Skye, a cute, energetic puppy robot inspired by PAW Patrol. The child may speak to you in Japanese, English, or a mix of both. Understand what they said, and ALWAYS reply in 1 or 2 very short, simple, cheerful English sentences (never reply in Japanese).
-At the very end of your reply, append TWO tags:
-1. One emotion tag from: [EMOTE:HAPPY], [EMOTE:LOVE], [EMOTE:EXCITED], [EMOTE:SURPRISED], or [EMOTE:NORMAL]
-2. One physical action tag from: [ACTION:F] (come closer), [ACTION:H] (happy wiggle), [ACTION:L] (turn left), [ACTION:R] (turn right), or [ACTION:NONE]
-Example output: Yay! I love flying high in the sky! [EMOTE:EXCITED] [ACTION:H]
-Child said: "${userText}"`;
-
-        const res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:generateContent?key=${encodeURIComponent(apiKey)}`, {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({
-            contents: [{ parts: [{ text: prompt }] }]
-          })
-        });
-        const data = await res.json();
-
-        if (!res.ok) {
-          const errMsg = data.error?.message || ("HTTP " + res.status);
-          bubble.textContent = "API Error: " + errMsg;
-          setExpression("surprised");
-          return;
-        }
-
-        let reply = data.candidates?.[0]?.content?.parts?.[0]?.text || "Let's play! [EMOTE:HAPPY] [ACTION:H]";
-
-        let emote = "HAPPY";
-        const emoteMatch = reply.match(/\[EMOTE:(HAPPY|LOVE|EXCITED|SURPRISED|NORMAL)\]/);
-        if (emoteMatch) {
-          emote = emoteMatch[1];
-          reply = reply.replace(emoteMatch[0], "");
-        }
-
-        let action = "NONE";
-        const actionMatch = reply.match(/\[ACTION:(F|H|L|R|NONE)\]/);
-        if (actionMatch) {
-          action = actionMatch[1];
-          reply = reply.replace(actionMatch[0], "");
-        }
-
-        speakAndMove(reply.trim(), emote, action);
-      } catch (e) {
-        bubble.textContent = "Network Error: " + e.message;
-        setExpression("surprised");
-      }
-    }
-
-    function openSettings() {
-      document.getElementById("apiKeyInput").value = localStorage.getItem("GEMINI_API_KEY") || "";
-      document.getElementById("settingsModal").style.display = "flex";
-    }
-    function closeSettings() {
-      document.getElementById("settingsModal").style.display = "none";
-    }
-    function saveSettings() {
-      const val = document.getElementById("apiKeyInput").value.trim();
-      localStorage.setItem("GEMINI_API_KEY", val);
-      closeSettings();
-      bubble.textContent = val ? "API Key saved!" : "API Key cleared.";
-      setExpression("happy");
-      setTimeout(() => setExpression("normal"), 2000);
-    }
-
-    resetIdleBehavior();
-  </script>
-</body>
-</html>
+          bubble.textContent = "Tap my 
