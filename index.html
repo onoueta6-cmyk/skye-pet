@@ -154,7 +154,6 @@
       transition: transform 0.15s ease;
       animation: blink 4.5s infinite;
     }
-    /* ハイライト（キラキラ） */
     .eye::before {
       content: '';
       width: 18px;
@@ -419,6 +418,8 @@
     const SERVICE_UUID = "4fafc201-1fb5-459e-8fcc-c5c9c331914b";
     const CHARACTERISTIC_UUID = "beb5483e-36e1-4688-b7f5-ea07361b26a8";
     let bleCharacteristic = null;
+    let activeRecognition = null;
+    let listenTimeout = null;
 
     const bubble = document.getElementById('bubble');
     const leftEye = document.getElementById('leftEye');
@@ -493,10 +494,12 @@
       utter.lang = "en-US";
       utter.pitch = 1.35;
       utter.rate = 1.05;
-      utter.onend = () => {
+      const finishSpeaking = () => {
         setExpression(actionCmd === "H" ? "happy" : "normal");
         setTimeout(() => setExpression("normal"), 2500);
       };
+      utter.onend = finishSpeaking;
+      utter.onerror = finishSpeaking;
       window.speechSynthesis.speak(utter);
     }
 
@@ -506,22 +509,53 @@
         bubble.textContent = "Speech recognition not supported.";
         return;
       }
-      const recognition = new SpeechRecognition();
-      recognition.lang = "en-US";
-      recognition.interimResults = false;
 
+      if (activeRecognition) {
+        try { activeRecognition.abort(); } catch (e) {}
+      }
+      clearTimeout(listenTimeout);
+
+      const recognition = new SpeechRecognition();
+      activeRecognition = recognition;
+      // 日本語も英単語も両方聞き取れるようja-JPに設定
+      recognition.lang = "ja-JP";
+      recognition.interimResults = false;
+      recognition.maxAlternatives = 1;
+
+      let gotResult = false;
       setExpression("listening");
-      bubble.textContent = "Listening...";
+      bubble.textContent = "Listening... (日本語・英語OK!)";
+
+      // 8秒経っても反応がなければ自動リセット
+      listenTimeout = setTimeout(() => {
+        if (!gotResult) {
+          try { recognition.stop(); } catch (e) {}
+          setExpression("normal");
+          bubble.textContent = "Tap my face and try again!";
+        }
+      }, 8000);
 
       recognition.onresult = async (event) => {
+        gotResult = true;
+        clearTimeout(listenTimeout);
         const userText = event.results[0][0].transcript;
         bubble.textContent = "You: " + userText;
         await handleUserSpeech(userText);
       };
 
-      recognition.onerror = () => {
+      recognition.onerror = (event) => {
+        gotResult = true;
+        clearTimeout(listenTimeout);
         setExpression("normal");
-        bubble.textContent = "Tap my face and try again!";
+        bubble.textContent = "Tap my face and try again! (" + event.error + ")";
+      };
+
+      recognition.onend = () => {
+        clearTimeout(listenTimeout);
+        if (!gotResult) {
+          setExpression("normal");
+          bubble.textContent = "Tap my face and try again!";
+        }
       };
 
       recognition.start();
@@ -531,9 +565,9 @@
       const apiKey = localStorage.getItem("GEMINI_API_KEY");
       if (!apiKey) {
         const lower = userText.toLowerCase();
-        if (lower.includes("come") || lower.includes("here")) {
+        if (lower.includes("come") || lower.includes("here") || userText.includes("おいで") || userText.includes("こっち")) {
           speakAndMove("On my way! Woof!", "F");
-        } else if (lower.includes("good") || lower.includes("happy") || lower.includes("cute")) {
+        } else if (lower.includes("good") || lower.includes("happy") || lower.includes("cute") || userText.includes("かわいい") || userText.includes("すごい")) {
           speakAndMove("Thank you! This pup's gotta fly!", "H");
         } else {
           speakAndMove("Let's take to the sky! Woof!", "H");
@@ -542,7 +576,7 @@
       }
 
       try {
-        const prompt = `You are Skye, a cheerful, friendly puppy robot inspired by PAW Patrol. Reply to a young child in 1 or 2 very short, simple, energetic English sentences. At the very end of your reply, append exactly one action tag from: [ACTION:F] (come closer/move forward), [ACTION:H] (happy wiggle), [ACTION:L] (turn left), [ACTION:R] (turn right), or [ACTION:NONE]. Child said: "${userText}"`;
+        const prompt = `You are Skye, a cheerful, friendly puppy robot inspired by PAW Patrol. The child may speak to you in Japanese, English, or a mix of both. Understand what they said, and ALWAYS reply in 1 or 2 very short, simple, energetic English sentences (never reply in Japanese). At the very end of your reply, append exactly one action tag from: [ACTION:F] (come closer/move forward), [ACTION:H] (happy wiggle), [ACTION:L] (turn left), [ACTION:R] (turn right), or [ACTION:NONE]. Child said: "${userText}"`;
 
         const res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${encodeURIComponent(apiKey)}`, {
           method: "POST",
@@ -552,6 +586,13 @@
           })
         });
         const data = await res.json();
+
+        if (!res.ok) {
+          console.error("API Error:", data);
+          speakAndMove("Woof! Let's play together!", "H");
+          return;
+        }
+
         let reply = data.candidates?.[0]?.content?.parts?.[0]?.text || "Let's play! [ACTION:H]";
 
         let action = "NONE";
