@@ -297,7 +297,7 @@
     body.pure-face .unhide-zone { display: block; }
 
     /* 隠しカメラ映像 */
-    #camVideo, #camCanvas { display: none; }
+    #camVideo { display: none; }
 
     /* テスト用カメラ確認窓 */
     #debugBox {
@@ -305,8 +305,8 @@
       position: fixed;
       bottom: 48px;
       left: 12px;
-      width: 120px;
-      height: 90px;
+      width: 132px;
+      height: 99px;
       border: 1.5px solid #ff4da6;
       border-radius: 10px;
       overflow: hidden;
@@ -328,7 +328,6 @@
 </head>
 <body>
   <video id="camVideo" playsinline muted></video>
-  <canvas id="camCanvas" width="160" height="120"></canvas>
 
   <div id="debugBox">
     <canvas id="debugCanvas" width="160" height="120"></canvas>
@@ -422,14 +421,16 @@
     let lastInteractionTime = Date.now();
     let isSpeakingNow = false;
 
-    // カメラ・顔認識用の状態管理
+    // Google MediaPipe 顔検出AI用
     let cameraWantOn = false;
     let showDebug = false;
     let camStream = null;
     let trackLoopTimer = null;
-    let faceDetector = null;
+    let mpFaceDetector = null;
+    let mpLoading = false;
     let faceDetectedNow = false;
     let lastGreetTime = 0;
+    let lastVideoTime = -1;
 
     let smoothX = 0.5;
     let smoothY = 0.5;
@@ -449,16 +450,35 @@
     const debugCanvas = document.getElementById('debugCanvas');
     const debugCtx = debugCanvas.getContext('2d');
     const camVideo = document.getElementById('camVideo');
-    const camCanvas = document.getElementById('camCanvas');
-    const camCtx = camCanvas.getContext('2d', { willReadFrequently: true });
     const glints = document.querySelectorAll('.eye-glint');
     const subGlints = document.querySelectorAll('.eye-glint-sub');
 
-    if ('FaceDetector' in window) {
+    // Google MediaPipe FaceDetector の初期化（無料・ローカル完結）
+    async function ensureMediaPipeReady() {
+      if (mpFaceDetector) return true;
+      if (mpLoading) return false;
+      mpLoading = true;
+      camBtn.textContent = "⏳ AI読込中...";
       try {
-        faceDetector = new FaceDetector({ fastMode: true, maxDetectedFaces: 1 });
-      } catch (e) {
-        faceDetector = null;
+        const visionMod = await import("https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14/vision_bundle.mjs");
+        const { FilesetResolver, FaceDetector } = visionMod;
+        const vision = await FilesetResolver.forVisionTasks(
+          "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14/wasm"
+        );
+        mpFaceDetector = await FaceDetector.createFromOptions(vision, {
+          baseOptions: {
+            modelAssetPath: "https://storage.googleapis.com/mediapipe-models/face_detector/blaze_face_short_range/float16/1/blaze_face_short_range.tflite",
+            delegate: "GPU"
+          },
+          runningMode: "VIDEO",
+          minDetectionConfidence: 0.5
+        });
+        mpLoading = false;
+        return true;
+      } catch (err) {
+        mpLoading = false;
+        bubble.textContent = "Face AI load error: " + err.message;
+        return false;
       }
     }
 
@@ -527,6 +547,7 @@
         startCameraHardware();
       }
 
+      // 30秒無操作で連続会話を終了し、パターンB（2秒おきの顔見守り）へ
       dozeTimer = setTimeout(() => {
         stopListeningForce();
         setExpression("sleepy");
@@ -535,6 +556,7 @@
           : "Zzz... (Tap to wake me up!)";
       }, 30000);
 
+      // 2分無操作でパターンA（完全スリープ・カメラ停止）へ
       deepSleepTimer = setTimeout(() => {
         if (currentState === "sleepy") {
           stopCameraHardware();
@@ -546,8 +568,15 @@
     async function toggleCamera() {
       cameraWantOn = !cameraWantOn;
       if (cameraWantOn) {
-        camBtn.textContent = "👁️ 探索中...";
         camBtn.className = "mini searching-btn";
+        const ok = await ensureMediaPipeReady();
+        if (!ok) {
+          cameraWantOn = false;
+          camBtn.textContent = "👁️ 顔追尾: OFF";
+          camBtn.className = "mini";
+          return;
+        }
+        camBtn.textContent = "👁️ 探索中...";
         await startCameraHardware();
         resetIdleBehavior();
       } else {
@@ -575,6 +604,7 @@
         });
         camVideo.srcObject = camStream;
         await camVideo.play();
+        lastVideoTime = -1;
         scheduleNextTrack();
       } catch (err) {
         cameraWantOn = false;
@@ -597,132 +627,87 @@
     function scheduleNextTrack() {
       clearTimeout(trackLoopTimer);
       if (!camStream) return;
-      const interval = (currentState === "sleepy") ? 2000 : 110;
+      // 省エネ設計：おねむ待機中は2000ms(2秒)に1回、通常時は180ms(秒間約5.5回)
+      const interval = (currentState === "sleepy") ? 2000 : 180;
       trackLoopTimer = setTimeout(processCameraFrame, interval);
     }
 
-    async function processCameraFrame() {
-      if (!camStream || camVideo.readyState < 2) {
+    function processCameraFrame() {
+      if (!camStream || !mpFaceDetector || camVideo.readyState < 2) {
         scheduleNextTrack();
         return;
       }
 
-      const w = camCanvas.width;   // 160
-      const h = camCanvas.height;  // 120
-      camCtx.drawImage(camVideo, 0, 0, w, h);
-
-      let targetX = null;
-      let targetY = null;
-
-      if (faceDetector) {
-        try {
-          const faces = await faceDetector.detect(camCanvas);
-          if (faces.length > 0) {
-            const box = faces[0].boundingBox;
-            targetX = 1 - ((box.x + box.width / 2) / w);
-            targetY = (box.y + box.height / 2) / h;
-          }
-        } catch (e) {}
+      const vw = camVideo.videoWidth;
+      const vh = camVideo.videoHeight;
+      if (!vw || !vh) {
+        scheduleNextTrack();
+        return;
       }
 
-      // 背景に引っ張られない「ブロック集中検出」（16x12グリッドから最大の肌色塊を特定）
-      if (targetX === null) {
-        const frame = camCtx.getImageData(0, 0, w, h).data;
-        const cols = 16, rows = 12;
-        const cellW = w / cols, cellH = h / rows;
-        const grid = new Float32Array(cols * rows);
-
-        for (let y = 0; y < h; y += 2) {
-          const gy = Math.min(rows - 1, Math.floor(y / cellH));
-          // 画面上側（顔の位置）を少し優先し、下側の手や服の影響を減らす
-          const heightWeight = (y < h * 0.75) ? 1.2 : 0.7;
-          for (let x = 0; x < w; x += 2) {
-            const i = (y * w + x) * 4;
-            const r = frame[i], g = frame[i + 1], b = frame[i + 2];
-            const isSkin = (
-              r > 90 && g > 40 && b > 20 &&
-              r > g && r > b &&
-              (r - g) > 15 &&
-              (r - b) > 22
-            );
-            if (isSkin) {
-              const gx = Math.min(cols - 1, Math.floor(x / cellW));
-              grid[gy * cols + gx] += heightWeight;
-            }
-          }
-        }
-
-        // 最も密度が高い中心ブロックを探す
-        let bestScore = 0, bestGx = -1, bestGy = -1;
-        for (let gy = 0; gy < rows; gy++) {
-          for (let gx = 0; gx < cols; gx++) {
-            const s = grid[gy * cols + gx];
-            if (s > bestScore) {
-              bestScore = s;
-              bestGx = gx;
-              bestGy = gy;
-            }
-          }
-        }
-
-        // 最大ブロックの周辺3x3マスだけで重心を計算（離れた場所の壁や手を無視）
-        if (bestScore >= 6) {
-          let sumX = 0, sumY = 0, totalScore = 0;
-          for (let dy = -1; dy <= 1; dy++) {
-            for (let dx = -1; dx <= 1; dx++) {
-              const nx = bestGx + dx, ny = bestGy + dy;
-              if (nx >= 0 && nx < cols && ny >= 0 && ny < rows) {
-                const s = grid[ny * cols + nx];
-                sumX += (nx + 0.5) * cellW * s;
-                sumY += (ny + 0.5) * cellH * s;
-                totalScore += s;
-              }
-            }
-          }
-          if (totalScore > 14) {
-            targetX = 1 - (sumX / totalScore / w);
-            targetY = (sumY / totalScore / h);
-          }
-        }
+      let detections = [];
+      if (camVideo.currentTime !== lastVideoTime) {
+        lastVideoTime = camVideo.currentTime;
+        const result = mpFaceDetector.detectForVideo(camVideo, performance.now());
+        detections = result.detections || [];
       }
 
+      const dw = debugCanvas.width;
+      const dh = debugCanvas.height;
       if (showDebug) {
         debugCtx.save();
         debugCtx.scale(-1, 1);
-        debugCtx.drawImage(camCanvas, -w, 0, w, h);
+        debugCtx.drawImage(camVideo, -dw, 0, dw, dh);
         debugCtx.restore();
       }
 
-      if (targetX !== null) {
+      if (detections.length > 0) {
+        // 一番大きく映っている（＝一番近くにいる）顔を選ぶ
+        let best = detections[0];
+        for (const d of detections) {
+          if (d.boundingBox.width > best.boundingBox.width) best = d;
+        }
+        const box = best.boundingBox;
+
+        // インカメラは鏡像なので左右反転して正規化（0.0〜1.0）
+        const rawCenterX = 1 - ((box.originX + box.width / 2) / vw);
+        const rawCenterY = (box.originY + box.height / 2) / vh;
+
         faceDetectedNow = true;
         if (cameraWantOn) {
-          camBtn.textContent = "👁️ LOCKED";
+          camBtn.textContent = "👁️ FACE LOCK";
           camBtn.className = "mini active-btn";
         }
 
-        // 広角カメラでも端までしっかり目を向けるため、中心からのズレを2.2倍に増幅
-        const amplifiedX = Math.max(0, Math.min(1, 0.5 + (targetX - 0.5) * 2.2));
-        const amplifiedY = Math.max(0, Math.min(1, 0.5 + (targetY - 0.5) * 1.8));
-
-        smoothX += (amplifiedX - smoothX) * 0.42;
-        smoothY += (amplifiedY - smoothY) * 0.42;
-
+        // 確認窓に顔の枠と照準（＋）を描画
         if (showDebug) {
-          const dx = (1 - (targetX - 0.5)) * w;
-          const rawDx = targetX * w;
-          const rawDy = targetY * h;
+          const boxW = (box.width / vw) * dw;
+          const boxH = (box.height / vh) * dh;
+          const boxX = (1 - (box.originX + box.width) / vw) * dw;
+          const boxY = (box.originY / vh) * dh;
+
+          debugCtx.strokeStyle = "#2ecc71";
+          debugCtx.lineWidth = 2;
+          debugCtx.strokeRect(boxX, boxY, boxW, boxH);
+
+          const cx = rawCenterX * dw;
+          const cy = rawCenterY * dh;
           debugCtx.strokeStyle = "#ff4da6";
-          debugCtx.lineWidth = 3;
           debugCtx.beginPath();
-          debugCtx.arc(rawDx, rawDy, 14, 0, Math.PI * 2);
-          debugCtx.moveTo(rawDx - 20, rawDy);
-          debugCtx.lineTo(rawDx + 20, rawDy);
-          debugCtx.moveTo(rawDx, rawDy - 20);
-          debugCtx.lineTo(rawDx, rawDy + 20);
+          debugCtx.moveTo(cx - 8, cy);
+          debugCtx.lineTo(cx + 8, cy);
+          debugCtx.moveTo(cx, cy - 8);
+          debugCtx.lineTo(cx, cy + 8);
           debugCtx.stroke();
         }
 
-        // 21:9横長画面の端までダイナミックに視線を移動（画面幅の±16vw）
+        // 広角カメラでも画面端まで視線が追いかけるよう感度2.0倍
+        const amplifiedX = Math.max(0, Math.min(1, 0.5 + (rawCenterX - 0.5) * 2.0));
+        const amplifiedY = Math.max(0, Math.min(1, 0.5 + (rawCenterY - 0.5) * 1.8));
+
+        smoothX += (amplifiedX - smoothX) * 0.45;
+        smoothY += (amplifiedY - smoothY) * 0.45;
+
         const normX = (smoothX - 0.5) * 2; // -1.0(左端) ～ +1.0(右端)
         const normY = (smoothY - 0.5) * 2; // -1.0(上端) ～ +1.0(下端)
 
@@ -731,13 +716,13 @@
           mouthRow.style.transform = `translate(${(normX * 7).toFixed(1)}vw, ${(normY * 3.5).toFixed(1)}vh)`;
           goggleVisor.style.transform = `translate(${(normX * 10).toFixed(1)}vw, ${(normY * 5).toFixed(1)}vh)`;
 
-          // 目の中のハイライト（黒目）も大きく寄せて視線方向を強調
           const pupilX = normX * 26;
           const pupilY = normY * 18;
           glints.forEach(g => g.style.transform = `translate(${pupilX.toFixed(1)}px, ${pupilY.toFixed(1)}px)`);
           subGlints.forEach(g => g.style.transform = `translate(${(pupilX * 0.8).toFixed(1)}px, ${(pupilY * 0.8).toFixed(1)}px)`);
         }
 
+        // おねむ待機中に顔を見つけたら自動起床してお出迎え
         if (currentState === "sleepy") {
           setExpression("normal");
           resetIdleBehavior();
