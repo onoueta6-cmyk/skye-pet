@@ -405,8 +405,8 @@
   <div id="settingsModal" class="modal">
     <div class="modal-content">
       <h3>Gemini API キー設定</h3>
-      <p style="font-size:13px; color:#666;">キーはこのスマホのブラウザ内にのみ保存されます。未入力でもテスト動作可能です。</p>
-      <input type="password" id="apiKeyInput" placeholder="AQ.... / AIzaSy..." />
+      <p style="font-size:13px; color:#666;">Google AI Studioの「AIzaSy...」から始まるキーを貼り付けてください。</p>
+      <input type="password" id="apiKeyInput" placeholder="AIzaSy..." />
       <div style="display:flex; gap:10px; justify-content:flex-end;">
         <button onclick="closeSettings()">閉じる</button>
         <button class="primary" onclick="saveSettings()">保存</button>
@@ -420,6 +420,7 @@
     let bleCharacteristic = null;
     let activeRecognition = null;
     let listenTimeout = null;
+    let selectedVoice = null;
 
     const bubble = document.getElementById('bubble');
     const leftEye = document.getElementById('leftEye');
@@ -428,6 +429,20 @@
     const rightEar = document.getElementById('rightEar');
     const mouth = document.getElementById('mouth');
     const bleStatus = document.getElementById('bleStatus');
+
+    // 自然なGoogle英語ボイスを優先して選択
+    function loadNaturalVoice() {
+      const voices = window.speechSynthesis.getVoices();
+      if (!voices.length) return;
+      selectedVoice =
+        voices.find(v => v.name.includes("Google US English")) ||
+        voices.find(v => v.lang === "en-US" && v.name.includes("Natural")) ||
+        voices.find(v => v.lang === "en-US" && !v.localService) ||
+        voices.find(v => v.lang.startsWith("en-US")) ||
+        voices.find(v => v.lang.startsWith("en"));
+    }
+    window.speechSynthesis.onvoiceschanged = loadNaturalVoice;
+    loadNaturalVoice();
 
     async function connectBLE() {
       try {
@@ -490,10 +505,15 @@
         sendCommand(actionCmd);
       }
       window.speechSynthesis.cancel();
+      if (!selectedVoice) loadNaturalVoice();
+
       const utter = new SpeechSynthesisUtterance(text);
+      if (selectedVoice) utter.voice = selectedVoice;
       utter.lang = "en-US";
-      utter.pitch = 1.35;
-      utter.rate = 1.05;
+      // 機械声にならない自然な高さとスピード
+      utter.pitch = 1.08;
+      utter.rate = 0.98;
+
       const finishSpeaking = () => {
         setExpression(actionCmd === "H" ? "happy" : "normal");
         setTimeout(() => setExpression("normal"), 2500);
@@ -517,7 +537,6 @@
 
       const recognition = new SpeechRecognition();
       activeRecognition = recognition;
-      // 日本語も英単語も両方聞き取れるようja-JPに設定
       recognition.lang = "ja-JP";
       recognition.interimResults = false;
       recognition.maxAlternatives = 1;
@@ -526,7 +545,6 @@
       setExpression("listening");
       bubble.textContent = "Listening... (日本語・英語OK!)";
 
-      // 8秒経っても反応がなければ自動リセット
       listenTimeout = setTimeout(() => {
         if (!gotResult) {
           try { recognition.stop(); } catch (e) {}
@@ -539,7 +557,7 @@
         gotResult = true;
         clearTimeout(listenTimeout);
         const userText = event.results[0][0].transcript;
-        bubble.textContent = "You: " + userText;
+        bubble.textContent = "Thinking... (" + userText + ")";
         await handleUserSpeech(userText);
       };
 
@@ -564,14 +582,7 @@
     async function handleUserSpeech(userText) {
       const apiKey = localStorage.getItem("GEMINI_API_KEY");
       if (!apiKey) {
-        const lower = userText.toLowerCase();
-        if (lower.includes("come") || lower.includes("here") || userText.includes("おいで") || userText.includes("こっち")) {
-          speakAndMove("On my way! Woof!", "F");
-        } else if (lower.includes("good") || lower.includes("happy") || lower.includes("cute") || userText.includes("かわいい") || userText.includes("すごい")) {
-          speakAndMove("Thank you! This pup's gotta fly!", "H");
-        } else {
-          speakAndMove("Let's take to the sky! Woof!", "H");
-        }
+        bubble.textContent = "No API Key! Set AIzaSy... in ⚙️";
         return;
       }
 
@@ -588,8 +599,8 @@
         const data = await res.json();
 
         if (!res.ok) {
-          console.error("API Error:", data);
-          speakAndMove("Woof! Let's play together!", "H");
+          const errMsg = data.error?.message || ("HTTP " + res.status);
+          bubble.textContent = "API Error: " + errMsg;
           return;
         }
 
@@ -603,7 +614,7 @@
         }
         speakAndMove(reply, action);
       } catch (e) {
-        speakAndMove("Woof! Let's play together!", "H");
+        bubble.textContent = "Network Error: " + e.message;
       }
     }
 
@@ -618,7 +629,7 @@
       const val = document.getElementById("apiKeyInput").value.trim();
       localStorage.setItem("GEMINI_API_KEY", val);
       closeSettings();
-      bubble.textContent = val ? "API Key saved!" : "API Key cleared (Demo mode).";
+      bubble.textContent = val ? "API Key saved!" : "API Key cleared.";
     }
   </script>
 </body>
