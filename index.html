@@ -19,8 +19,6 @@
       align-items: center;
       overflow: hidden;
     }
-
-    /* 省エネ・目立たない上部ステータスバー */
     .status-bar {
       width: 100%;
       padding: 8px 14px;
@@ -31,11 +29,7 @@
       color: #66334d;
       z-index: 10;
     }
-    .status-right {
-      display: flex;
-      align-items: center;
-      gap: 8px;
-    }
+    .status-right { display: flex; align-items: center; gap: 8px; }
     .badge {
       padding: 3px 9px;
       border-radius: 10px;
@@ -44,13 +38,7 @@
       color: #884466;
       font-size: 11px;
     }
-    .badge.connected {
-      background: #0a2918;
-      border-color: #1f7a48;
-      color: #2ecc71;
-    }
-
-    /* メインのロボットフェイスエリア */
+    .badge.connected { background: #0a2918; border-color: #1f7a48; color: #2ecc71; }
     .face-area {
       flex: 1;
       display: flex;
@@ -61,8 +49,6 @@
       cursor: pointer;
       position: relative;
     }
-
-    /* ゴーグル風の控えめな上部アクセント（LEDライン） */
     .goggle-visor {
       display: flex;
       gap: 28px;
@@ -78,8 +64,6 @@
       border-radius: 50% 50% 0 0;
       box-shadow: 0 -2px 8px rgba(255, 77, 166, 0.5);
     }
-
-    /* 目のコンテナ（視線移動・上下バウンス用） */
     .eyes-stage {
       display: flex;
       align-items: center;
@@ -88,15 +72,8 @@
       height: 140px;
       transition: transform 0.35s cubic-bezier(0.22, 1, 0.36, 1);
     }
-    .eyes-stage.bounce {
-      animation: roboBounce 0.45s infinite alternate ease-in-out;
-    }
-    @keyframes roboBounce {
-      from { transform: translateY(0px); }
-      to { transform: translateY(-12px); }
-    }
-
-    /* ロボットのデジタル目（基本スタイル） */
+    .eyes-stage.bounce { animation: roboBounce 0.45s infinite alternate ease-in-out; }
+    @keyframes roboBounce { from { transform: translateY(0px); } to { transform: translateY(-12px); } }
     .robo-eye-wrap {
       position: relative;
       width: 96px;
@@ -105,7 +82,6 @@
       justify-content: center;
       align-items: center;
     }
-
     .robo-eye {
       width: 86px;
       height: 102px;
@@ -117,23 +93,13 @@
       animation: blink 4.8s infinite;
       overflow: hidden;
     }
-
-    /* ロボットらしい走査線テクスチャ */
     .robo-eye::before {
       content: '';
       position: absolute;
       inset: 0;
-      background: repeating-linear-gradient(
-        to bottom,
-        transparent 0px,
-        transparent 4px,
-        rgba(0, 0, 0, 0.16) 5px,
-        rgba(0, 0, 0, 0.16) 6px
-      );
+      background: repeating-linear-gradient(to bottom, transparent 0px, transparent 4px, rgba(0,0,0,0.16) 5px, rgba(0,0,0,0.16) 6px);
       pointer-events: none;
     }
-
-    /* 瞳のハイライト */
     .eye-glint {
       position: absolute;
       width: 24px;
@@ -143,7 +109,6 @@
       top: 16px;
       left: 16px;
       box-shadow: 0 0 8px #fff;
-      transition: all 0.2s ease;
     }
     .eye-glint-sub {
       position: absolute;
@@ -155,8 +120,6 @@
       right: 18px;
       opacity: 0.9;
     }
-
-    /* 女の子らしいデジタルまつげ */
     .lash {
       position: absolute;
       width: 18px;
@@ -164,21 +127,12 @@
       background: #ff4da6;
       border-radius: 4px;
       box-shadow: 0 0 10px rgba(255, 77, 166, 0.8);
-      transition: all 0.22s ease;
     }
     .left-eye .lash.l1 { top: 14px; left: -10px; transform: rotate(25deg); }
     .left-eye .lash.l2 { top: 30px; left: -13px; transform: rotate(10deg); width: 14px; }
     .right-eye .lash.l1 { top: 14px; right: -10px; transform: rotate(-25deg); }
     .right-eye .lash.l2 { top: 30px; right: -13px; transform: rotate(-10deg); width: 14px; }
-
-    @keyframes blink {
-      0%, 93%, 100% { transform: scaleY(1); }
-      96% { transform: scaleY(0.06); }
-    }
-
-    /* --- 表情バリエーション --- */
-
-    /* 1. リスニング（聞き取り中：大きく見開いて黄金ピンクに輝く） */
+    @keyframes blink { 0%, 93%, 100% { transform: scaleY(1); } 96% { transform: scaleY(0.06); } }
     .state-listening .robo-eye {
       animation: none;
       width: 94px;
@@ -186,23 +140,9 @@
       background: radial-gradient(circle at 50% 45%, #fff0f5 0%, #ff66b2 50%, #ff1a8c 100%);
       box-shadow: 0 0 34px rgba(255, 102, 178, 0.95), 0 0 12px #ffe66d;
     }
-
-    /* 2. 考え中（Thinking：上目遣いでパルス） */
-    .state-thinking .robo-eye {
-      animation: pulseThink 0.8s infinite alternate;
-      height: 82px;
-      border-radius: 50%;
-    }
-    .state-thinking .eye-glint {
-      top: 10px;
-      left: 42px;
-    }
-    @keyframes pulseThink {
-      from { opacity: 0.6; transform: scale(0.95); }
-      to { opacity: 1; transform: scale(1.05); }
-    }
-
-    /* 3. ハッピー（^ ^ のアーチ目） */
+    .state-thinking .robo-eye { animation: pulseThink 0.8s infinite alternate; height: 82px; border-radius: 50%; }
+    .state-thinking .eye-glint { top: 10px; left: 42px; }
+    @keyframes pulseThink { from { opacity: 0.6; transform: scale(0.95); } to { opacity: 1; transform: scale(1.05); } }
     .state-happy .robo-eye {
       animation: none;
       background: transparent;
@@ -214,105 +154,25 @@
       margin-top: 24px;
       filter: drop-shadow(0 0 12px rgba(255, 77, 166, 0.9));
     }
-    .state-happy .eye-glint,
-    .state-happy .eye-glint-sub,
-    .state-happy .robo-eye::before { display: none; }
+    .state-happy .eye-glint, .state-happy .eye-glint-sub, .state-happy .robo-eye::before { display: none; }
     .state-happy .lash.l1 { top: 26px; }
     .state-happy .lash.l2 { top: 40px; }
-
-    /* 4. ラブ・大好き（♥ ♥ ハート目） */
-    .state-love .robo-eye {
-      animation: heartBeat 0.5s infinite alternate;
-      background: transparent;
-      box-shadow: none;
-      display: flex;
-      justify-content: center;
-      align-items: center;
-    }
-    .state-love .robo-eye::before {
-      content: '♥';
-      background: none;
-      font-size: 92px;
-      color: #ff3385;
-      text-shadow: 0 0 24px #ff4da6;
-      display: flex;
-      justify-content: center;
-      align-items: center;
-    }
-    .state-love .eye-glint,
-    .state-love .eye-glint-sub { display: none; }
-    @keyframes heartBeat {
-      from { transform: scale(0.92); }
-      to { transform: scale(1.1); }
-    }
-
-    /* 5. エキサイト・キラキラ（★ ★ 星目） */
-    .state-excited .robo-eye {
-      animation: spinStar 1.2s infinite alternate ease-in-out;
-      background: transparent;
-      box-shadow: none;
-    }
-    .state-excited .robo-eye::before {
-      content: '★';
-      background: none;
-      font-size: 94px;
-      color: #ffe66d;
-      text-shadow: 0 0 24px #ff4da6, 0 0 10px #ffe66d;
-      display: flex;
-      justify-content: center;
-      align-items: center;
-    }
-    .state-excited .eye-glint,
-    .state-excited .eye-glint-sub { display: none; }
-    @keyframes spinStar {
-      from { transform: rotate(-10deg) scale(0.95); }
-      to { transform: rotate(10deg) scale(1.12); }
-    }
-
-    /* 6. びっくり（縦長おめめ＆小さい瞳） */
-    .state-surprised .robo-eye {
-      animation: none;
-      width: 76px;
-      height: 118px;
-      border-radius: 45%;
-    }
-    .state-surprised .eye-glint {
-      width: 16px;
-      height: 16px;
-      top: 44px;
-      left: 30px;
-    }
+    .state-love .robo-eye { animation: heartBeat 0.5s infinite alternate; background: transparent; box-shadow: none; display: flex; justify-content: center; align-items: center; }
+    .state-love .robo-eye::before { content: '♥'; background: none; font-size: 92px; color: #ff3385; text-shadow: 0 0 24px #ff4da6; display: flex; justify-content: center; align-items: center; }
+    .state-love .eye-glint, .state-love .eye-glint-sub { display: none; }
+    @keyframes heartBeat { from { transform: scale(0.92); } to { transform: scale(1.1); } }
+    .state-excited .robo-eye { animation: spinStar 1.2s infinite alternate ease-in-out; background: transparent; box-shadow: none; }
+    .state-excited .robo-eye::before { content: '★'; background: none; font-size: 94px; color: #ffe66d; text-shadow: 0 0 24px #ff4da6, 0 0 10px #ffe66d; display: flex; justify-content: center; align-items: center; }
+    .state-excited .eye-glint, .state-excited .eye-glint-sub { display: none; }
+    @keyframes spinStar { from { transform: rotate(-10deg) scale(0.95); } to { transform: rotate(10deg) scale(1.12); } }
+    .state-surprised .robo-eye { animation: none; width: 76px; height: 118px; border-radius: 45%; }
+    .state-surprised .eye-glint { width: 16px; height: 16px; top: 44px; left: 30px; }
     .state-surprised .eye-glint-sub { display: none; }
-
-    /* 7. おねむ（半目・リラックス） */
-    .state-sleepy .robo-eye {
-      animation: none;
-      height: 22px;
-      border-radius: 12px;
-      opacity: 0.65;
-    }
-    .state-sleepy .eye-glint,
-    .state-sleepy .eye-glint-sub { display: none; }
-
-    /* デジタルチーク（照れ・喜び時に点灯） */
-    .cheeks-row {
-      display: flex;
-      justify-content: space-between;
-      width: 240px;
-      margin-top: 4px;
-      opacity: 0;
-      transition: opacity 0.3s ease;
-    }
+    .state-sleepy .robo-eye { animation: none; height: 22px; border-radius: 12px; opacity: 0.65; }
+    .state-sleepy .eye-glint, .state-sleepy .eye-glint-sub { display: none; }
+    .cheeks-row { display: flex; justify-content: space-between; width: 240px; margin-top: 4px; opacity: 0; transition: opacity 0.3s ease; }
     .cheeks-row.show { opacity: 1; }
-    .digital-cheek {
-      color: #ff3385;
-      font-size: 18px;
-      font-weight: bold;
-      letter-spacing: 3px;
-      text-shadow: 0 0 10px #ff4da6;
-    }
-
-    /* 吹き出し（黒背景に映えるネオン枠） */
+    .digital-cheek { color: #ff3385; font-size: 18px; font-weight: bold; letter-spacing: 3px; text-shadow: 0 0 10px #ff4da6; }
     .speech-bubble {
       margin-top: 24px;
       padding: 10px 18px;
@@ -326,69 +186,15 @@
       min-height: 40px;
       box-shadow: 0 0 14px rgba(255, 77, 166, 0.15);
     }
-
-    /* 下部操作ボタン（黒に溶け込むダークUI） */
-    .controls {
-      width: 100%;
-      padding: 8px 8px 14px;
-      display: flex;
-      flex-wrap: wrap;
-      gap: 6px;
-      justify-content: center;
-    }
-    button {
-      border: 1px solid #331424;
-      border-radius: 12px;
-      padding: 7px 10px;
-      font-size: 12px;
-      font-weight: bold;
-      color: #cc7a9e;
-      background: #12060c;
-      cursor: pointer;
-    }
+    .controls { width: 100%; padding: 8px 8px 14px; display: flex; flex-wrap: wrap; gap: 6px; justify-content: center; }
+    button { border: 1px solid #331424; border-radius: 12px; padding: 7px 10px; font-size: 12px; font-weight: bold; color: #cc7a9e; background: #12060c; cursor: pointer; }
     button:active { transform: scale(0.95); background: #260d19; }
-    button.primary {
-      border-color: #ff4da6;
-      color: #ffb3d9;
-      background: #240916;
-      box-shadow: 0 0 10px rgba(255, 77, 166, 0.25);
-    }
-    button.stop {
-      border-color: #801a2b;
-      color: #ff6680;
-    }
+    button.primary { border-color: #ff4da6; color: #ffb3d9; background: #240916; box-shadow: 0 0 10px rgba(255, 77, 166, 0.25); }
+    button.stop { border-color: #801a2b; color: #ff6680; }
     button.mini { padding: 4px 8px; font-size: 11px; border-radius: 9px; }
-
-    /* 設定モーダル */
-    .modal {
-      display: none;
-      position: fixed;
-      inset: 0;
-      background: rgba(0,0,0,0.85);
-      justify-content: center;
-      align-items: center;
-      padding: 20px;
-      z-index: 100;
-    }
-    .modal-content {
-      background: #14080e;
-      border: 1px solid #ff4da6;
-      color: #ffcce6;
-      padding: 20px;
-      border-radius: 16px;
-      width: 100%;
-      max-width: 400px;
-    }
-    .modal-content input {
-      width: 100%;
-      padding: 10px;
-      margin: 10px 0 16px;
-      background: #000;
-      color: #fff;
-      border: 1px solid #661a40;
-      border-radius: 8px;
-      font-size: 14px;
-    }
+    .modal { display: none; position: fixed; inset: 0; background: rgba(0,0,0,0.85); justify-content: center; align-items: center; padding: 20px; z-index: 100; }
+    .modal-content { background: #14080e; border: 1px solid #ff4da6; color: #ffcce6; padding: 20px; border-radius: 16px; width: 100%; max-width: 400px; }
+    .modal-content input { width: 100%; padding: 10px; margin: 10px 0 16px; background: #000; color: #fff; border: 1px solid #661a40; border-radius: 8px; font-size: 14px; }
   </style>
 </head>
 <body>
@@ -405,9 +211,7 @@
       <div class="visor-arc"></div>
       <div class="visor-arc"></div>
     </div>
-
     <div id="eyesStage" class="eyes-stage">
-      <!-- 左目 -->
       <div class="robo-eye-wrap left-eye">
         <div class="lash l1"></div>
         <div class="lash l2"></div>
@@ -416,8 +220,6 @@
           <div class="eye-glint-sub"></div>
         </div>
       </div>
-
-      <!-- 右目 -->
       <div class="robo-eye-wrap right-eye">
         <div class="lash l1"></div>
         <div class="lash l2"></div>
@@ -427,12 +229,10 @@
         </div>
       </div>
     </div>
-
     <div id="cheeksRow" class="cheeks-row">
       <span class="digital-cheek">///</span>
       <span class="digital-cheek">///</span>
     </div>
-
     <div id="bubble" class="speech-bubble">Tap my eyes to talk!</div>
   </div>
 
@@ -463,7 +263,6 @@
     let activeRecognition = null;
     let listenTimeout = null;
     let idleTimer = null;
-    let lookInterval = null;
     let selectedVoice = null;
     let currentState = "normal";
 
@@ -474,6 +273,7 @@
     const bleStatus = document.getElementById('bleStatus');
 
     function loadNaturalVoice() {
+      if (!('speechSynthesis' in window)) return;
       const voices = window.speechSynthesis.getVoices();
       if (!voices.length) return;
       selectedVoice =
@@ -483,10 +283,11 @@
         voices.find(v => v.lang.startsWith("en-US")) ||
         voices.find(v => v.lang.startsWith("en"));
     }
-    window.speechSynthesis.onvoiceschanged = loadNaturalVoice;
-    loadNaturalVoice();
+    if ('speechSynthesis' in window) {
+      window.speechSynthesis.onvoiceschanged = loadNaturalVoice;
+      loadNaturalVoice();
+    }
 
-    // 待機中のキョロキョロ視線移動＆30秒後におねむモード
     function resetIdleBehavior() {
       clearTimeout(idleTimer);
       idleTimer = setTimeout(() => {
@@ -542,9 +343,7 @@
         cheeksRow.classList.add("show");
       }
 
-      if (state === "normal") {
-        resetIdleBehavior();
-      }
+      if (state === "normal") resetIdleBehavior();
     }
 
     async function connectBLE() {
@@ -591,21 +390,30 @@
         sendCommand(actionCmd);
       }
 
-      window.speechSynthesis.cancel();
+      if (!('speechSynthesis' in window)) return;
       if (!selectedVoice) loadNaturalVoice();
 
-      const utter = new SpeechSynthesisUtterance(text);
-      if (selectedVoice) utter.voice = selectedVoice;
-      utter.lang = "en-US";
-      utter.pitch = 1.08;
-      utter.rate = 0.98;
+      const startSpeak = () => {
+        const utter = new SpeechSynthesisUtterance(text);
+        if (selectedVoice) utter.voice = selectedVoice;
+        utter.lang = "en-US";
+        utter.pitch = 1.08;
+        utter.rate = 0.98;
 
-      const finishSpeaking = () => {
-        setTimeout(() => setExpression("normal"), 2800);
+        const finishSpeaking = () => {
+          setTimeout(() => setExpression("normal"), 2800);
+        };
+        utter.onend = finishSpeaking;
+        utter.onerror = finishSpeaking;
+        window.speechSynthesis.speak(utter);
       };
-      utter.onend = finishSpeaking;
-      utter.onerror = finishSpeaking;
-      window.speechSynthesis.speak(utter);
+
+      if (window.speechSynthesis.speaking || window.speechSynthesis.pending) {
+        window.speechSynthesis.cancel();
+        setTimeout(startSpeak, 60);
+      } else {
+        startSpeak();
+      }
     }
 
     function startListening() {
@@ -678,4 +486,66 @@
         const prompt = `You are Skye, a cute, energetic puppy robot inspired by PAW Patrol. The child may speak to you in Japanese, English, or a mix of both. Understand what they said, and ALWAYS reply in 1 or 2 very short, simple, cheerful English sentences (never reply in Japanese).
 At the very end of your reply, append TWO tags:
 1. One emotion tag from: [EMOTE:HAPPY], [EMOTE:LOVE], [EMOTE:EXCITED], [EMOTE:SURPRISED], or [EMOTE:NORMAL]
-2. One physical action tag from: [ACTION:F] (come closer), [ACTION:H] (happy wiggle), [ACTION:L] (turn left
+2. One physical action tag from: [ACTION:F] (come closer), [ACTION:H] (happy wiggle), [ACTION:L] (turn left), [ACTION:R] (turn right), or [ACTION:NONE]
+Example output: Yay! I love flying high in the sky! [EMOTE:EXCITED] [ACTION:H]
+Child said: "${userText}"`;
+
+        const res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:generateContent?key=${encodeURIComponent(apiKey)}`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            contents: [{ parts: [{ text: prompt }] }]
+          })
+        });
+        const data = await res.json();
+
+        if (!res.ok) {
+          const errMsg = data.error?.message || ("HTTP " + res.status);
+          bubble.textContent = "API Error: " + errMsg;
+          setExpression("surprised");
+          return;
+        }
+
+        let reply = data.candidates?.[0]?.content?.parts?.[0]?.text || "Let's play! [EMOTE:HAPPY] [ACTION:H]";
+
+        let emote = "HAPPY";
+        const emoteMatch = reply.match(/\[EMOTE:(HAPPY|LOVE|EXCITED|SURPRISED|NORMAL)\]/);
+        if (emoteMatch) {
+          emote = emoteMatch[1];
+          reply = reply.replace(emoteMatch[0], "");
+        }
+
+        let action = "NONE";
+        const actionMatch = reply.match(/\[ACTION:(F|H|L|R|NONE)\]/);
+        if (actionMatch) {
+          action = actionMatch[1];
+          reply = reply.replace(actionMatch[0], "");
+        }
+
+        speakAndMove(reply.trim(), emote, action);
+      } catch (e) {
+        bubble.textContent = "Network Error: " + e.message;
+        setExpression("surprised");
+      }
+    }
+
+    function openSettings() {
+      document.getElementById("apiKeyInput").value = localStorage.getItem("GEMINI_API_KEY") || "";
+      document.getElementById("settingsModal").style.display = "flex";
+    }
+    function closeSettings() {
+      document.getElementById("settingsModal").style.display = "none";
+    }
+    function saveSettings() {
+      const val = document.getElementById("apiKeyInput").value.trim();
+      localStorage.setItem("GEMINI_API_KEY", val);
+      closeSettings();
+      bubble.textContent = val ? "API Key saved!" : "API Key cleared.";
+      setExpression("happy");
+      setTimeout(() => setExpression("normal"), 2000);
+    }
+
+    resetIdleBehavior();
+  </script>
+</body>
+</html>
