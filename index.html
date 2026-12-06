@@ -57,6 +57,7 @@
       align-items: center;
       cursor: pointer;
       position: relative;
+      touch-action: none;
     }
 
     /* ゴーグルLEDライン */
@@ -348,7 +349,7 @@
     </div>
   </div>
 
-  <div class="face-area" onclick="handleFaceTap()">
+  <div id="faceArea" class="face-area">
     <div id="goggleVisor" class="goggle-visor">
       <div class="visor-arc"></div>
       <div class="visor-arc"></div>
@@ -414,6 +415,34 @@
     let deepSleepTimer = null;
     let selectedVoice = null;
     let currentState = "normal";
+    let isDeepSleeping = false;
+
+    // ① 画面スリープ防止（Screen Wake Lock）
+    let wakeLock = null;
+    async function requestWakeLock() {
+      if (!('wakeLock' in navigator) || wakeLock) return;
+      try {
+        wakeLock = await navigator.wakeLock.request('screen');
+        wakeLock.addEventListener('release', () => {
+          wakeLock = null;
+        });
+      } catch (e) {}
+    }
+    async function releaseWakeLock() {
+      if (wakeLock) {
+        try { await wakeLock.release(); } catch (e) {}
+        wakeLock = null;
+      }
+    }
+    document.addEventListener('visibilitychange', () => {
+      if (document.visibilityState === 'visible' && !isDeepSleeping) {
+        requestWakeLock();
+      }
+    });
+
+    // ② 直近の会話記憶（最大6往復 = 12メッセージ保持）
+    let chatHistory = [];
+    const MAX_HISTORY_TURNS = 6;
 
     // 連続会話（ハンズフリー）用の状態管理
     let continuousMode = true;
@@ -435,6 +464,7 @@
     let smoothX = 0.5;
     let smoothY = 0.5;
 
+    const faceArea = document.getElementById('faceArea');
     const bubble = document.getElementById('bubble');
     const eyesStage = document.getElementById('eyesStage');
     const mouthRow = document.getElementById('mouthRow');
@@ -452,6 +482,55 @@
     const camVideo = document.getElementById('camVideo');
     const glints = document.querySelectorAll('.eye-glint');
     const subGlints = document.querySelectorAll('.eye-glint-sub');
+
+    // ③ なでなで反応（スワイプ検知）とタップ判定
+    let touchStartX = 0;
+    let touchStartY = 0;
+    let petTriggered = false;
+    let lastPetTime = 0;
+
+    faceArea.addEventListener('pointerdown', (e) => {
+      touchStartX = e.clientX;
+      touchStartY = e.clientY;
+      petTriggered = false;
+    });
+
+    faceArea.addEventListener('pointermove', (e) => {
+      if (petTriggered) return;
+      const dx = Math.abs(e.clientX - touchStartX);
+      const dy = Math.abs(e.clientY - touchStartY);
+      if (dx > 48 && dx > dy * 1.3) {
+        petTriggered = true;
+        triggerPetting();
+      }
+    });
+
+    faceArea.addEventListener('pointerup', () => {
+      if (!petTriggered) {
+        handleFaceTap();
+      }
+    });
+
+    function triggerPetting() {
+      const now = Date.now();
+      if (now - lastPetTime < 2200) return;
+      lastPetTime = now;
+
+      if (currentState === "sleepy") {
+        setExpression("normal");
+      }
+      resetIdleBehavior();
+
+      const petLines = [
+        "Purr~ I love pets!",
+        "Hehe, that tickles! Yay!",
+        "You're the best friend ever!",
+        "Woof! More pets please!"
+      ];
+      const line = petLines[Math.floor(Math.random() * petLines.length)];
+      const resume = continuousMode && sessionActive;
+      speakAndMove(line, "LOVE", "H", resume);
+    }
 
     // Google MediaPipe FaceDetector の初期化（無料・ローカル完結）
     async function ensureMediaPipeReady() {
@@ -538,16 +617,30 @@
       loadNaturalVoice();
     }
 
+    function enterDeepSleep() {
+      isDeepSleeping = true;
+      stopListeningForce();
+      clearTimeout(dozeTimer);
+      clearTimeout(deepSleepTimer);
+      stopCameraHardware();
+      releaseWakeLock();
+      chatHistory = [];
+      setExpression("sleepy");
+      bubble.textContent = "Zzz... (Tap screen to wake)";
+    }
+
     function resetIdleBehavior() {
+      isDeepSleeping = false;
       lastInteractionTime = Date.now();
       clearTimeout(dozeTimer);
       clearTimeout(deepSleepTimer);
+      requestWakeLock();
 
       if (cameraWantOn && !camStream) {
         startCameraHardware();
       }
 
-      // 30秒無操作で連続会話を終了し、パターンB（2秒おきの顔見守り）へ
+      // 30秒無操作で連続会話を終了し、おねむ顔＋2秒おきの顔見守りへ
       dozeTimer = setTimeout(() => {
         stopListeningForce();
         setExpression("sleepy");
@@ -556,11 +649,10 @@
           : "Zzz... (Tap to wake me up!)";
       }, 30000);
 
-      // 2分無操作でパターンA（完全スリープ・カメラ停止）へ
+      // 2分無操作でディープスリープ（カメラ停止＋画面ロック解除）へ
       deepSleepTimer = setTimeout(() => {
         if (currentState === "sleepy") {
-          stopCameraHardware();
-          bubble.textContent = "Deep sleep... (Tap screen to wake)";
+          enterDeepSleep();
         }
       }, 120000);
     }
@@ -635,7 +727,6 @@
     function scheduleNextTrack() {
       clearTimeout(trackLoopTimer);
       if (!camStream) return;
-      // 省エネ設計：おねむ待機中は2000ms(2秒)に1回、通常時は180ms(秒間約5.5回)
       const interval = (currentState === "sleepy") ? 2000 : 180;
       trackLoopTimer = setTimeout(processCameraFrame, interval);
     }
@@ -670,14 +761,12 @@
       }
 
       if (detections.length > 0) {
-        // 一番大きく映っている（＝一番近くにいる）顔を選ぶ
         let best = detections[0];
         for (const d of detections) {
           if (d.boundingBox.width > best.boundingBox.width) best = d;
         }
         const box = best.boundingBox;
 
-        // インカメラは鏡像なので左右反転して正規化（0.0〜1.0）
         const rawCenterX = 1 - ((box.originX + box.width / 2) / vw);
         const rawCenterY = (box.originY + box.height / 2) / vh;
 
@@ -687,7 +776,6 @@
           camBtn.className = "mini active-btn";
         }
 
-        // 確認窓に顔の枠と照準（＋）を描画
         if (showDebug) {
           const boxW = (box.width / vw) * dw;
           const boxH = (box.height / vh) * dh;
@@ -709,15 +797,14 @@
           debugCtx.stroke();
         }
 
-        // 広角カメラでも画面端まで視線が追いかけるよう感度2.0倍
         const amplifiedX = Math.max(0, Math.min(1, 0.5 + (rawCenterX - 0.5) * 2.0));
         const amplifiedY = Math.max(0, Math.min(1, 0.5 + (rawCenterY - 0.5) * 1.8));
 
         smoothX += (amplifiedX - smoothX) * 0.45;
         smoothY += (amplifiedY - smoothY) * 0.45;
 
-        const normX = (smoothX - 0.5) * 2; // -1.0(左端) ～ +1.0(右端)
-        const normY = (smoothY - 0.5) * 2; // -1.0(上端) ～ +1.0(下端)
+        const normX = (smoothX - 0.5) * 2;
+        const normY = (smoothY - 0.5) * 2;
 
         if (currentState !== "sleepy") {
           eyesStage.style.transform = `translate(${(normX * 16).toFixed(1)}vw, ${(normY * 9).toFixed(1)}vh)`;
@@ -730,7 +817,6 @@
           subGlints.forEach(g => g.style.transform = `translate(${(pupilX * 0.8).toFixed(1)}px, ${(pupilY * 0.8).toFixed(1)}px)`);
         }
 
-        // おねむ待機中に顔を見つけたら自動起床してお出迎え
         if (currentState === "sleepy") {
           setExpression("normal");
           resetIdleBehavior();
@@ -959,7 +1045,7 @@
         resetIdleBehavior();
         const userText = event.results[0][0].transcript;
 
-        // 「おやすみ / バイバイ」でカメラ・マイクを即座に完全停止し深いスリープへ
+        // 「おやすみ / バイバイ」でカメラ・マイク・WakeLockを即座に完全停止しディープスリープへ
         const lower = userText.toLowerCase();
         if (userText.includes("バイバイ") || userText.includes("おやすみ") || lower.includes("bye") || lower.includes("sleep")) {
           stopListeningForce();
@@ -967,11 +1053,7 @@
           clearTimeout(deepSleepTimer);
           speakAndMove("Bye-bye! Good night!", "HAPPY", "H", false);
           setTimeout(() => {
-            clearTimeout(dozeTimer);
-            clearTimeout(deepSleepTimer);
-            stopCameraHardware();
-            setExpression("sleepy");
-            bubble.textContent = "Zzz... (Tap screen to wake)";
+            enterDeepSleep();
           }, 2800);
           return;
         }
@@ -1033,18 +1115,26 @@
       }
 
       try {
-        const prompt = `You are Skye, a cute, energetic puppy robot inspired by PAW Patrol. The child may speak to you in Japanese, English, or a mix of both. Understand what they said, and ALWAYS reply in 1 or 2 very short, simple, cheerful English sentences (never reply in Japanese).
+        const systemInstructionText = `You are Skye, a cute, energetic puppy robot inspired by PAW Patrol. The child may speak to you in Japanese, English, or a mix of both. Understand what they said, remember the recent conversation context, and ALWAYS reply in 1 or 2 very short, simple, cheerful English sentences (never reply in Japanese).
 At the very end of your reply, append TWO tags:
 1. One emotion tag from: [EMOTE:HAPPY], [EMOTE:LOVE], [EMOTE:EXCITED], [EMOTE:SURPRISED], or [EMOTE:NORMAL]
 2. One physical action tag from: [ACTION:F] (come closer), [ACTION:H] (happy wiggle), [ACTION:L] (turn left), [ACTION:R] (turn right), or [ACTION:NONE]
-Example output: Yay! I love flying high in the sky! [EMOTE:EXCITED] [ACTION:H]
-Child said: "${userText}"`;
+Example output: Yay! I love flying high in the sky! [EMOTE:EXCITED] [ACTION:H]`;
+
+        // 直近の会話履歴に今回の発言を追加して送信
+        const contentsPayload = [
+          ...chatHistory,
+          { role: "user", parts: [{ text: userText }] }
+        ];
 
         const res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:generateContent?key=${encodeURIComponent(apiKey)}`, {
           method: "POST",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({
-            contents: [{ parts: [{ text: prompt }] }]
+            systemInstruction: {
+              parts: [{ text: systemInstructionText }]
+            },
+            contents: contentsPayload
           })
         });
         const data = await res.json();
@@ -1057,8 +1147,16 @@ Child said: "${userText}"`;
           return;
         }
 
-        let reply = data.candidates?.[0]?.content?.parts?.[0]?.text || "Let's play! [EMOTE:HAPPY] [ACTION:H]";
+        const rawReply = data.candidates?.[0]?.content?.parts?.[0]?.text || "Let's play! [EMOTE:HAPPY] [ACTION:H]";
 
+        // 会話履歴を更新（最大6往復 = 12件まで保持）
+        chatHistory.push({ role: "user", parts: [{ text: userText }] });
+        chatHistory.push({ role: "model", parts: [{ text: rawReply }] });
+        if (chatHistory.length > MAX_HISTORY_TURNS * 2) {
+          chatHistory = chatHistory.slice(-MAX_HISTORY_TURNS * 2);
+        }
+
+        let reply = rawReply;
         let emote = "HAPPY";
         const emoteMatch = reply.match(/\[EMOTE:(HAPPY|LOVE|EXCITED|SURPRISED|NORMAL)\]/);
         if (emoteMatch) {
