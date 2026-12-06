@@ -340,8 +340,10 @@
     <span>🐾 SKYE-BOT</span>
     <div class="status-right">
       <span id="bleStatus" class="badge">BLE: OFF</span>
+      <button id="langBtn" class="mini" onclick="toggleRecognitionLang()">🌐 日本語</button>
       <button id="contBtn" class="mini active-btn" onclick="toggleContinuous()">🎙️ 連続: ON</button>
       <button id="camBtn" class="mini" onclick="toggleCamera()">👁️ 顔追尾: OFF</button>
+      <button id="bodyTrackBtn" class="mini active-btn" onclick="toggleBodyTrack()">🤖 体追尾: ON</button>
       <button id="debugBtn" class="mini" onclick="toggleDebug()">📹 確認窓</button>
       <button class="mini" onclick="toggleFullscreen()">⛶ 全画面</button>
       <button class="mini" onclick="togglePureFace()">🙈 顔だけ</button>
@@ -417,7 +419,16 @@
     let currentState = "normal";
     let isDeepSleeping = false;
 
-    // ① 画面スリープ防止（Screen Wake Lock）
+    // 音声認識の言語設定（ja-JP / en-US）
+    let recognitionLang = "ja-JP";
+
+    // 体ごと追尾（BLE旋回連動）用の状態管理
+    let bodyTrackEnabled = true;
+    let offCenterSide = null; // 'L' | 'R' | null
+    let offCenterSince = 0;
+    let lastBodyTurnTime = 0;
+
+    // 画面スリープ防止（Screen Wake Lock）
     let wakeLock = null;
     async function requestWakeLock() {
       if (!('wakeLock' in navigator) || wakeLock) return;
@@ -440,7 +451,7 @@
       }
     });
 
-    // ② 直近の会話記憶（最大6往復 = 12メッセージ保持）
+    // 直近の会話記憶（最大6往復 = 12メッセージ保持）
     let chatHistory = [];
     const MAX_HISTORY_TURNS = 6;
 
@@ -473,8 +484,10 @@
     const rightCheek = document.getElementById('rightCheek');
     const goggleVisor = document.getElementById('goggleVisor');
     const bleStatus = document.getElementById('bleStatus');
+    const langBtn = document.getElementById('langBtn');
     const contBtn = document.getElementById('contBtn');
     const camBtn = document.getElementById('camBtn');
+    const bodyTrackBtn = document.getElementById('bodyTrackBtn');
     const debugBtn = document.getElementById('debugBtn');
     const debugBox = document.getElementById('debugBox');
     const debugCanvas = document.getElementById('debugCanvas');
@@ -483,7 +496,7 @@
     const glints = document.querySelectorAll('.eye-glint');
     const subGlints = document.querySelectorAll('.eye-glint-sub');
 
-    // ③ なでなで反応（スワイプ検知）とタップ判定
+    // なでなで反応（スワイプ検知）とタップ判定
     let touchStartX = 0;
     let touchStartY = 0;
     let petTriggered = false;
@@ -530,6 +543,40 @@
       const line = petLines[Math.floor(Math.random() * petLines.length)];
       const resume = continuousMode && sessionActive;
       speakAndMove(line, "LOVE", "H", resume);
+    }
+
+    // 英語・日本語 音声認識言語の切り替え
+    function toggleRecognitionLang() {
+      if (recognitionLang === "ja-JP") {
+        recognitionLang = "en-US";
+        langBtn.textContent = "🇺🇸 English";
+        langBtn.classList.add("active-btn");
+        bubble.textContent = "Mic language: English!";
+      } else {
+        recognitionLang = "ja-JP";
+        langBtn.textContent = "🌐 日本語";
+        langBtn.classList.remove("active-btn");
+        bubble.textContent = "マイク言語: 日本語";
+      }
+      // 聞き取り中であれば新しい言語で即座に再起動
+      if (activeRecognition && !isSpeakingNow) {
+        startListening(false);
+      }
+    }
+
+    // 体ごと追尾のオン／オフ切り替え
+    function toggleBodyTrack() {
+      bodyTrackEnabled = !bodyTrackEnabled;
+      offCenterSide = null;
+      if (bodyTrackEnabled) {
+        bodyTrackBtn.textContent = "🤖 体追尾: ON";
+        bodyTrackBtn.classList.add("active-btn");
+        bubble.textContent = "Body tracking ON!";
+      } else {
+        bodyTrackBtn.textContent = "🤖 体追尾: OFF";
+        bodyTrackBtn.classList.remove("active-btn");
+        bubble.textContent = "Body tracking OFF (Eyes only).";
+      }
     }
 
     // Google MediaPipe FaceDetector の初期化（無料・ローカル完結）
@@ -714,6 +761,7 @@
       clearTimeout(trackLoopTimer);
       trackLoopTimer = null;
       faceDetectedNow = false;
+      offCenterSide = null;
       if (camStream) {
         camStream.getTracks().forEach(t => t.stop());
         camStream = null;
@@ -815,6 +863,28 @@
           const pupilY = normY * 18;
           glints.forEach(g => g.style.transform = `translate(${pupilX.toFixed(1)}px, ${pupilY.toFixed(1)}px)`);
           subGlints.forEach(g => g.style.transform = `translate(${(pupilX * 0.8).toFixed(1)}px, ${(pupilY * 0.8).toFixed(1)}px)`);
+
+          // 体ごと追尾：顔が画面端（0.28未満 or 0.72超）に0.9秒以上いたら本体を旋回させる
+          if (bodyTrackEnabled && bleCharacteristic && !isSpeakingNow) {
+            const now = Date.now();
+            // 画面左端(rawCenterX < 0.28)にいる人を見るにはロボットは右旋回('R')、右端(> 0.72)なら左旋回('L')
+            let desiredTurn = null;
+            if (rawCenterX < 0.28) desiredTurn = "R";
+            else if (rawCenterX > 0.72) desiredTurn = "L";
+
+            if (desiredTurn) {
+              if (offCenterSide !== desiredTurn) {
+                offCenterSide = desiredTurn;
+                offCenterSince = now;
+              } else if (now - offCenterSince >= 900 && now - lastBodyTurnTime >= 1800) {
+                lastBodyTurnTime = now;
+                offCenterSince = now;
+                sendCommand(desiredTurn);
+              }
+            } else {
+              offCenterSide = null;
+            }
+          }
         }
 
         if (currentState === "sleepy") {
@@ -830,6 +900,7 @@
         }
       } else {
         faceDetectedNow = false;
+        offCenterSide = null;
         if (cameraWantOn) {
           camBtn.textContent = "👁️ 探索中...";
           camBtn.className = "mini searching-btn";
@@ -1025,13 +1096,16 @@
 
       const recognition = new SpeechRecognition();
       activeRecognition = recognition;
-      recognition.lang = "ja-JP";
+      recognition.lang = recognitionLang;
       recognition.interimResults = false;
       recognition.maxAlternatives = 1;
 
       let gotResult = false;
       setExpression("listening");
-      bubble.textContent = continuousMode ? "Listening... (Continuous)" : "Listening... (日本語・英語OK!)";
+      const langLabel = recognitionLang === "en-US" ? "English" : "日本語";
+      bubble.textContent = continuousMode
+        ? `Listening... (${langLabel} / 連続)`
+        : `Listening... (${langLabel})`;
 
       listenTimeout = setTimeout(() => {
         if (!gotResult) {
@@ -1121,7 +1195,6 @@ At the very end of your reply, append TWO tags:
 2. One physical action tag from: [ACTION:F] (come closer), [ACTION:H] (happy wiggle), [ACTION:L] (turn left), [ACTION:R] (turn right), or [ACTION:NONE]
 Example output: Yay! I love flying high in the sky! [EMOTE:EXCITED] [ACTION:H]`;
 
-        // 直近の会話履歴に今回の発言を追加して送信
         const contentsPayload = [
           ...chatHistory,
           { role: "user", parts: [{ text: userText }] }
@@ -1149,7 +1222,6 @@ Example output: Yay! I love flying high in the sky! [EMOTE:EXCITED] [ACTION:H]`;
 
         const rawReply = data.candidates?.[0]?.content?.parts?.[0]?.text || "Let's play! [EMOTE:HAPPY] [ACTION:H]";
 
-        // 会話履歴を更新（最大6往復 = 12件まで保持）
         chatHistory.push({ role: "user", parts: [{ text: userText }] });
         chatHistory.push({ role: "model", parts: [{ text: rawReply }] });
         if (chatHistory.length > MAX_HISTORY_TURNS * 2) {
