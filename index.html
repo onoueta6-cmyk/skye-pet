@@ -36,9 +36,9 @@
       z-index: 20;
       transition: opacity 0.3s ease;
     }
-    .status-right { display: flex; align-items: center; gap: 8px; }
+    .status-right { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; justify-content: flex-end; }
     .badge {
-      padding: 4px 10px;
+      padding: 4px 9px;
       border-radius: 10px;
       background: #14080e;
       border: 1px solid #331424;
@@ -65,7 +65,7 @@
       gap: 18vw;
       margin-bottom: 2vh;
       opacity: 0.35;
-      transition: opacity 0.3s ease;
+      transition: opacity 0.3s ease, transform 0.25s ease-out;
     }
     .goggle-visor.active { opacity: 0.9; }
     .visor-arc {
@@ -76,14 +76,14 @@
       box-shadow: 0 -2px 10px rgba(255, 77, 166, 0.5);
     }
 
-    /* 目のステージ（横幅いっぱいに広げる） */
+    /* 目のステージ（視線追尾で滑らかに移動） */
     .eyes-stage {
       display: flex;
       align-items: center;
       justify-content: center;
       gap: 16vw;
       height: min(26vw, 48vh);
-      transition: transform 0.35s cubic-bezier(0.22, 1, 0.36, 1);
+      transition: transform 0.22s ease-out;
     }
     .eyes-stage.bounce { animation: roboBounce 0.45s infinite alternate ease-in-out; }
     @keyframes roboBounce { from { transform: translateY(0px); } to { transform: translateY(-10px); } }
@@ -123,6 +123,7 @@
       top: 16%;
       left: 18%;
       box-shadow: 0 0 10px #fff;
+      transition: transform 0.2s ease-out;
     }
     .eye-glint-sub {
       position: absolute;
@@ -184,13 +185,14 @@
     .state-sleepy .robo-eye { animation: none; height: 22%; border-radius: 14px; opacity: 0.65; }
     .state-sleepy .eye-glint, .state-sleepy .eye-glint-sub { display: none; }
 
-    /* 口とチーク（画面幅に合わせてワイドに配置） */
+    /* 口とチーク */
     .mouth-row {
       display: flex;
       align-items: center;
       justify-content: center;
       gap: 24vw;
       margin-top: 1vh;
+      transition: transform 0.25s ease-out;
     }
     .soft-cheek {
       width: min(11vw, 20vh);
@@ -261,8 +263,13 @@
       background: #240916;
       box-shadow: 0 0 10px rgba(255, 77, 166, 0.25);
     }
+    button.active-btn {
+      border-color: #2ecc71;
+      color: #2ecc71;
+      background: #0a2918;
+    }
     button.stop { border-color: #801a2b; color: #ff6680; }
-    button.mini { padding: 4px 10px; font-size: 11px; border-radius: 9px; }
+    button.mini { padding: 4px 9px; font-size: 11px; border-radius: 9px; }
 
     /* 「顔だけモード」時はUIをすべて隠す */
     body.pure-face .status-bar,
@@ -282,6 +289,9 @@
     }
     body.pure-face .unhide-zone { display: block; }
 
+    /* 隠しカメラ映像（処理専用） */
+    #camVideo, #camCanvas { display: none; }
+
     /* 設定モーダル */
     .modal { display: none; position: fixed; inset: 0; background: rgba(0,0,0,0.85); justify-content: center; align-items: center; padding: 20px; z-index: 100; }
     .modal-content { background: #14080e; border: 1px solid #ff4da6; color: #ffcce6; padding: 20px; border-radius: 16px; width: 100%; max-width: 400px; }
@@ -289,19 +299,23 @@
   </style>
 </head>
 <body>
+  <video id="camVideo" playsinline muted></video>
+  <canvas id="camCanvas" width="160" height="120"></canvas>
+
   <div class="unhide-zone" ondblclick="togglePureFace()" title="ダブルタップでUI再表示"></div>
 
   <div class="status-bar">
     <span>🐾 SKYE-BOT</span>
     <div class="status-right">
       <span id="bleStatus" class="badge">BLE: OFF</span>
+      <button id="camBtn" class="mini" onclick="toggleCamera()">👁️ 顔追尾: OFF</button>
       <button class="mini" onclick="toggleFullscreen()">⛶ 全画面</button>
       <button class="mini" onclick="togglePureFace()">🙈 顔だけ</button>
       <button class="mini" onclick="openSettings()">⚙️ 設定</button>
     </div>
   </div>
 
-  <div class="face-area" onclick="startListening()">
+  <div class="face-area" onclick="handleFaceTap()">
     <div id="goggleVisor" class="goggle-visor">
       <div class="visor-arc"></div>
       <div class="visor-arc"></div>
@@ -327,7 +341,7 @@
       </div>
     </div>
 
-    <div class="mouth-row">
+    <div id="mouthRow" class="mouth-row">
       <div id="leftCheek" class="soft-cheek"></div>
       <div id="cuteMouth" class="cute-mouth">ω</div>
       <div id="rightCheek" class="soft-cheek"></div>
@@ -362,17 +376,40 @@
     let bleCharacteristic = null;
     let activeRecognition = null;
     let listenTimeout = null;
-    let idleTimer = null;
+    let dozeTimer = null;
+    let deepSleepTimer = null;
     let selectedVoice = null;
     let currentState = "normal";
 
+    // カメラ・顔認識用の状態管理
+    let cameraWantOn = false;
+    let camStream = null;
+    let trackLoopTimer = null;
+    let faceDetector = null;
+    let faceDetectedNow = false;
+    let lastGreetTime = 0;
+    let prevFrameData = null;
+
     const bubble = document.getElementById('bubble');
     const eyesStage = document.getElementById('eyesStage');
+    const mouthRow = document.getElementById('mouthRow');
     const cuteMouth = document.getElementById('cuteMouth');
     const leftCheek = document.getElementById('leftCheek');
     const rightCheek = document.getElementById('rightCheek');
     const goggleVisor = document.getElementById('goggleVisor');
     const bleStatus = document.getElementById('bleStatus');
+    const camBtn = document.getElementById('camBtn');
+    const camVideo = document.getElementById('camVideo');
+    const camCanvas = document.getElementById('camCanvas');
+    const camCtx = camCanvas.getContext('2d', { willReadFrequently: true });
+
+    if ('FaceDetector' in window) {
+      try {
+        faceDetector = new FaceDetector({ fastMode: true, maxDetectedFaces: 1 });
+      } catch (e) {
+        faceDetector = null;
+      }
+    }
 
     function toggleFullscreen() {
       if (!document.fullscreenElement) {
@@ -407,24 +444,181 @@
       loadNaturalVoice();
     }
 
+    // --- 段階的スリープ制御（パターンB → パターンA） ---
     function resetIdleBehavior() {
-      clearTimeout(idleTimer);
-      idleTimer = setTimeout(() => {
+      clearTimeout(dozeTimer);
+      clearTimeout(deepSleepTimer);
+
+      // カメラが希望ONなのに完全スリープで止まっていたら再開
+      if (cameraWantOn && !camStream) {
+        startCameraHardware();
+      }
+
+      // 30秒無操作で「パターンB：お出迎え待機（2秒に1回カメラチェック）」へ
+      dozeTimer = setTimeout(() => {
         if (currentState === "normal") {
           setExpression("sleepy");
-          bubble.textContent = "Zzz... (Tap to wake me up!)";
+          bubble.textContent = cameraWantOn
+            ? "Zzz... (Watching for you!)"
+            : "Zzz... (Tap to wake me up!)";
         }
       }, 30000);
+
+      // さらに90秒（合計2分）誰も来なければ「パターンA：完全スリープ（カメラ完全停止）」へ
+      deepSleepTimer = setTimeout(() => {
+        if (currentState === "sleepy") {
+          stopCameraHardware();
+          bubble.textContent = "Deep sleep... (Tap screen to wake)";
+        }
+      }, 120000);
     }
 
+    // --- カメラ起動・停止・視線追尾 ---
+    async function toggleCamera() {
+      cameraWantOn = !cameraWantOn;
+      if (cameraWantOn) {
+        camBtn.textContent = "👁️ 顔追尾: ON";
+        camBtn.classList.add("active-btn");
+        await startCameraHardware();
+        resetIdleBehavior();
+      } else {
+        camBtn.textContent = "👁️ 顔追尾: OFF";
+        camBtn.classList.remove("active-btn");
+        stopCameraHardware();
+        eyesStage.style.transform = "translate(0px, 0px)";
+        mouthRow.style.transform = "translate(0px, 0px)";
+      }
+    }
+
+    async function startCameraHardware() {
+      if (camStream) return;
+      try {
+        camStream = await navigator.mediaDevices.getUserMedia({
+          video: { facingMode: "user", width: { ideal: 320 }, height: { ideal: 240 } },
+          audio: false
+        });
+        camVideo.srcObject = camStream;
+        await camVideo.play();
+        scheduleNextTrack();
+      } catch (err) {
+        cameraWantOn = false;
+        camBtn.textContent = "👁️ 顔追尾: OFF";
+        camBtn.classList.remove("active-btn");
+        bubble.textContent = "Camera error: " + err.message;
+      }
+    }
+
+    function stopCameraHardware() {
+      clearTimeout(trackLoopTimer);
+      trackLoopTimer = null;
+      faceDetectedNow = false;
+      prevFrameData = null;
+      if (camStream) {
+        camStream.getTracks().forEach(t => t.stop());
+        camStream = null;
+      }
+    }
+
+    function scheduleNextTrack() {
+      clearTimeout(trackLoopTimer);
+      if (!camStream) return;
+      // おねむ待機中(パターンB)は2000ms(2秒)に1回、通常時は220msに1回チェックして省エネ化
+      const interval = (currentState === "sleepy") ? 2000 : 220;
+      trackLoopTimer = setTimeout(processCameraFrame, interval);
+    }
+
+    async function processCameraFrame() {
+      if (!camStream || camVideo.readyState < 2) {
+        scheduleNextTrack();
+        return;
+      }
+
+      const w = camCanvas.width;
+      const h = camCanvas.height;
+      camCtx.drawImage(camVideo, 0, 0, w, h);
+
+      let targetX = null; // 0.0(左) 〜 1.0(右)
+      let targetY = null; // 0.0(上) 〜 1.0(下)
+
+      if (faceDetector) {
+        try {
+          const faces = await faceDetector.detect(camCanvas);
+          if (faces.length > 0) {
+            const box = faces[0].boundingBox;
+            // インカメラは鏡像なので左右反転（1 - x）
+            targetX = 1 - ((box.x + box.width / 2) / w);
+            targetY = (box.y + box.height / 2) / h;
+          }
+        } catch (e) {}
+      } else {
+        // FaceDetector非対応環境用の軽量重心トラッキング（肌色＋動き検知）
+        const frame = camCtx.getImageData(0, 0, w, h).data;
+        let sumX = 0, sumY = 0, count = 0;
+        for (let y = 0; y < h; y += 2) {
+          for (let x = 0; x < w; x += 2) {
+            const i = (y * w + x) * 4;
+            const r = frame[i], g = frame[i + 1], b = frame[i + 2];
+            const isSkin = (r > 95 && g > 40 && b > 20 && r > g && r > b && Math.abs(r - g) > 15);
+            let moved = false;
+            if (prevFrameData) {
+              const diff = Math.abs(r - prevFrameData[i]) + Math.abs(g - prevFrameData[i + 1]);
+              if (diff > 45) moved = true;
+            }
+            if (isSkin && (moved || !prevFrameData)) {
+              sumX += x;
+              sumY += y;
+              count++;
+            }
+          }
+        }
+        prevFrameData = new Uint8ClampedArray(frame);
+        if (count > 25) {
+          targetX = 1 - (sumX / count / w);
+          targetY = (sumY / count / h);
+        }
+      }
+
+      if (targetX !== null) {
+        faceDetectedNow = true;
+        // 視線を人の方向へ移動（横最大±55px、縦最大±24px）
+        const offsetX = (targetX - 0.5) * 110;
+        const offsetY = (targetY - 0.5) * 48;
+        if (currentState !== "sleepy") {
+          eyesStage.style.transform = `translate(${offsetX.toFixed(1)}px, ${offsetY.toFixed(1)}px)`;
+          mouthRow.style.transform = `translate(${(offsetX * 0.45).toFixed(1)}px, ${(offsetY * 0.35).toFixed(1)}px)`;
+          goggleVisor.style.transform = `translate(${(offsetX * 0.6).toFixed(1)}px, ${(offsetY * 0.5).toFixed(1)}px)`;
+        }
+
+        // パターンB（おねむ待機中）に顔を見つけたら自動起床＆お出迎え！
+        if (currentState === "sleepy") {
+          setExpression("normal");
+          resetIdleBehavior();
+          const now = Date.now();
+          if (now - lastGreetTime > 15000) {
+            lastGreetTime = now;
+            speakAndMove("Hi there! Want to play with me?", "HAPPY", "H");
+          } else {
+            bubble.textContent = "I see you! Tap my face to talk!";
+          }
+        }
+      } else {
+        faceDetectedNow = false;
+      }
+
+      scheduleNextTrack();
+    }
+
+    // カメラOFF時または顔が見えない時のランダム視線移動
     setInterval(() => {
-      if (currentState === "normal") {
+      if (currentState === "normal" && !faceDetectedNow) {
         const rx = (Math.random() - 0.5) * 44;
         const ry = (Math.random() - 0.5) * 18;
         eyesStage.style.transform = `translate(${rx}px, ${ry}px)`;
+        mouthRow.style.transform = `translate(${rx * 0.4}px, ${ry * 0.3}px)`;
         setTimeout(() => {
-          if (currentState === "normal") {
+          if (currentState === "normal" && !faceDetectedNow) {
             eyesStage.style.transform = "translate(0px, 0px)";
+            mouthRow.style.transform = "translate(0px, 0px)";
           }
         }, 1200);
       }
@@ -433,7 +627,11 @@
     function setExpression(state) {
       currentState = state;
       eyesStage.className = "eyes-stage";
-      eyesStage.style.transform = "translate(0px, 0px)";
+      if (state === "sleepy") {
+        eyesStage.style.transform = "translate(0px, 0px)";
+        mouthRow.style.transform = "translate(0px, 0px)";
+        goggleVisor.style.transform = "translate(0px, 0px)";
+      }
       leftCheek.classList.remove("bright");
       rightCheek.classList.remove("bright");
       goggleVisor.classList.remove("active");
@@ -472,6 +670,15 @@
       }
 
       if (state === "normal") resetIdleBehavior();
+    }
+
+    function handleFaceTap() {
+      // 完全スリープ中ならまず目を覚ましてカメラ再開
+      if (currentState === "sleepy") {
+        setExpression("normal");
+        resetIdleBehavior();
+      }
+      startListening();
     }
 
     async function connectBLE() {
