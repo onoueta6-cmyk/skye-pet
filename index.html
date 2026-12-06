@@ -545,8 +545,8 @@
         "Woof! More pets please!"
       ];
       const line = petLines[Math.floor(Math.random() * petLines.length)];
-      const resume = continuousMode && sessionActive;
-      speakAndMove(line, "LOVE", "H", resume);
+      if (continuousMode) sessionActive = true;
+      speakAndMove(line, "LOVE", "H", continuousMode);
     }
 
     // 英語・日本語 音声認識言語の切り替え
