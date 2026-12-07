@@ -424,6 +424,13 @@
     let currentState = "normal";
     let isDeepSleeping = false;
 
+    // 混雑エラー時に自動切替するGeminiモデルの優先順リスト
+    const GEMINI_MODELS = [
+      "gemini-3.5-flash-lite",
+      "gemini-2.5-flash",
+      "gemini-2.5-flash-lite"
+    ];
+
     // 音声認識の言語設定（ja-JP / en-US）
     let recognitionLang = "ja-JP";
 
@@ -1210,6 +1217,22 @@
       }
     }
 
+    // 混雑エラー（503 / 429 / high demand / overloaded / not found）時に次モデルへ切替
+    function isRetryableModelError(status, errMsg) {
+      if (status === 429 || status === 500 || status === 502 || status === 503 || status === 504 || status === 404) {
+        return true;
+      }
+      const lower = (errMsg || "").toLowerCase();
+      return (
+        lower.includes("high demand") ||
+        lower.includes("overloaded") ||
+        lower.includes("unavailable") ||
+        lower.includes("quota") ||
+        lower.includes("rate limit") ||
+        lower.includes("not found")
+      );
+    }
+
     async function handleUserSpeech(userText) {
       const apiKey = localStorage.getItem("GEMINI_API_KEY");
       if (!apiKey) {
@@ -1219,66 +1242,84 @@
         return;
       }
 
-      try {
-        const systemInstructionText = `You are Skye, a cute, energetic puppy robot inspired by PAW Patrol. The child may speak to you in Japanese, English, or a mix of both. Understand what they said, remember the recent conversation context, and ALWAYS reply in 1 or 2 very short, simple, cheerful English sentences (never reply in Japanese).
+      const systemInstructionText = `You are Skye, a cute, energetic puppy robot inspired by PAW Patrol. The child may speak to you in Japanese, English, or a mix of both. Understand what they said, remember the recent conversation context, and ALWAYS reply in 1 or 2 very short, simple, cheerful English sentences (never reply in Japanese).
 At the very end of your reply, append TWO tags:
 1. One emotion tag from: [EMOTE:HAPPY], [EMOTE:LOVE], [EMOTE:EXCITED], [EMOTE:SURPRISED], or [EMOTE:NORMAL]
 2. One physical action tag from: [ACTION:F] (come closer), [ACTION:H] (happy wiggle), [ACTION:L] (turn left), [ACTION:R] (turn right), or [ACTION:NONE]
 Example output: Yay! I love flying high in the sky! [EMOTE:EXCITED] [ACTION:H]`;
 
-        const contentsPayload = [
-          ...chatHistory,
-          { role: "user", parts: [{ text: userText }] }
-        ];
+      const contentsPayload = [
+        ...chatHistory,
+        { role: "user", parts: [{ text: userText }] }
+      ];
 
-        const res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:generateContent?key=${encodeURIComponent(apiKey)}`, {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({
-            systemInstruction: {
-              parts: [{ text: systemInstructionText }]
-            },
-            contents: contentsPayload
-          })
-        });
-        const data = await res.json();
+      let lastErrMsg = "Unknown API Error";
 
-        if (!res.ok) {
+      for (let i = 0; i < GEMINI_MODELS.length; i++) {
+        const modelName = GEMINI_MODELS[i];
+        try {
+          if (i > 0) {
+            bubble.textContent = `Busy, switching brain (${i + 1}/${GEMINI_MODELS.length})...`;
+          }
+
+          const res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${modelName}:generateContent?key=${encodeURIComponent(apiKey)}`, {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+              systemInstruction: {
+                parts: [{ text: systemInstructionText }]
+              },
+              contents: contentsPayload
+            })
+          });
+          const data = await res.json();
+
+          if (!res.ok) {
+            lastErrMsg = data.error?.message || ("HTTP " + res.status);
+            if (isRetryableModelError(res.status, lastErrMsg) && i < GEMINI_MODELS.length - 1) {
+              continue;
+            }
+            stopListeningForce();
+            bubble.textContent = "API Error: " + lastErrMsg;
+            setExpression("surprised");
+            return;
+          }
+
+          const rawReply = data.candidates?.[0]?.content?.parts?.[0]?.text || "Let's play! [EMOTE:HAPPY] [ACTION:H]";
+
+          chatHistory.push({ role: "user", parts: [{ text: userText }] });
+          chatHistory.push({ role: "model", parts: [{ text: rawReply }] });
+          if (chatHistory.length > MAX_HISTORY_TURNS * 2) {
+            chatHistory = chatHistory.slice(-MAX_HISTORY_TURNS * 2);
+          }
+
+          let reply = rawReply;
+          let emote = "HAPPY";
+          const emoteMatch = reply.match(/\[EMOTE:(HAPPY|LOVE|EXCITED|SURPRISED|NORMAL)\]/);
+          if (emoteMatch) {
+            emote = emoteMatch[1];
+            reply = reply.replace(emoteMatch[0], "");
+          }
+
+          let action = "NONE";
+          const actionMatch = reply.match(/\[ACTION:(F|H|L|R|NONE)\]/);
+          if (actionMatch) {
+            action = actionMatch[1];
+            reply = reply.replace(actionMatch[0], "");
+          }
+
+          speakAndMove(reply.trim(), emote, action, true);
+          return;
+        } catch (e) {
+          lastErrMsg = e.message;
+          if (i < GEMINI_MODELS.length - 1) {
+            continue;
+          }
           stopListeningForce();
-          const errMsg = data.error?.message || ("HTTP " + res.status);
-          bubble.textContent = "API Error: " + errMsg;
+          bubble.textContent = "Network Error: " + lastErrMsg;
           setExpression("surprised");
           return;
         }
-
-        const rawReply = data.candidates?.[0]?.content?.parts?.[0]?.text || "Let's play! [EMOTE:HAPPY] [ACTION:H]";
-
-        chatHistory.push({ role: "user", parts: [{ text: userText }] });
-        chatHistory.push({ role: "model", parts: [{ text: rawReply }] });
-        if (chatHistory.length > MAX_HISTORY_TURNS * 2) {
-          chatHistory = chatHistory.slice(-MAX_HISTORY_TURNS * 2);
-        }
-
-        let reply = rawReply;
-        let emote = "HAPPY";
-        const emoteMatch = reply.match(/\[EMOTE:(HAPPY|LOVE|EXCITED|SURPRISED|NORMAL)\]/);
-        if (emoteMatch) {
-          emote = emoteMatch[1];
-          reply = reply.replace(emoteMatch[0], "");
-        }
-
-        let action = "NONE";
-        const actionMatch = reply.match(/\[ACTION:(F|H|L|R|NONE)\]/);
-        if (actionMatch) {
-          action = actionMatch[1];
-          reply = reply.replace(actionMatch[0], "");
-        }
-
-        speakAndMove(reply.trim(), emote, action, true);
-      } catch (e) {
-        stopListeningForce();
-        bubble.textContent = "Network Error: " + e.message;
-        setExpression("surprised");
       }
     }
 
