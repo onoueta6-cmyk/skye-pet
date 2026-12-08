@@ -64,6 +64,12 @@
       color: #6ee7b7;
       box-shadow: 0 0 8px rgba(52, 211, 153, 0.35);
     }
+    .badge.reconnecting {
+      background: rgba(113, 63, 18, 0.8);
+      border-color: #facc15;
+      color: #fef08a;
+      box-shadow: 0 0 8px rgba(250, 204, 21, 0.35);
+    }
 
     /* タッチ操作エリア全体 */
     .face-area {
@@ -283,7 +289,7 @@
     }
     @keyframes mouthTalk { from { transform: scale(0.92, 0.85); } to { transform: scale(1.15, 1.32); } }
 
-    /* 下部エンブレム横の音声波形オーバーレイ（拡大版画像の波形位置に連動） */
+    /* 下部エンブレム横の音声波形オーバーレイ */
     .wave-overlay {
       position: absolute;
       left: 50%;
@@ -537,7 +543,12 @@
   <script>
     const SERVICE_UUID = "4fafc201-1fb5-459e-8fcc-c5c9c331914b";
     const CHARACTERISTIC_UUID = "beb5483e-36e1-4688-b7f5-ea07361b26a8";
+
+    let bleDevice = null;
     let bleCharacteristic = null;
+    let isReconnecting = false;
+    let manualDisconnect = false;
+
     let activeRecognition = null;
     let listenTimeout = null;
     let restartListenTimer = null;
@@ -1100,29 +1111,86 @@
       startListening(true);
     }
 
+    /* ========== Web Bluetooth 接続＆自動再接続ロジック ========== */
     async function connectBLE() {
+      manualDisconnect = false;
+
+      // すでに一度接続済みのデバイスがあれば、選択画面を出さずに再接続を試みる
+      if (bleDevice) {
+        try {
+          bleStatus.textContent = "BLE: 再接続中...";
+          bleStatus.className = "badge reconnecting";
+          bubble.textContent = "Reconnecting to Skye...";
+          await connectGattWithRetry(bleDevice, 3);
+          bubble.textContent = "Reconnected to Skye!";
+          return;
+        } catch (e) {
+          // キャッシュ再接続に失敗した場合はリセットして新規検索へ進む
+          bleDevice = null;
+        }
+      }
+
       try {
         bubble.textContent = "Searching for AI-Pet-Skye...";
-        const device = await navigator.bluetooth.requestDevice({
+        bleDevice = await navigator.bluetooth.requestDevice({
           filters: [{ name: 'AI-Pet-Skye' }],
           optionalServices: [SERVICE_UUID]
         });
-        const server = await device.gatt.connect();
-        const service = await server.getPrimaryService(SERVICE_UUID);
-        bleCharacteristic = await service.getCharacteristic(CHARACTERISTIC_UUID);
 
-        bleStatus.textContent = "BLE: ON";
-        bleStatus.classList.add("connected");
-        resetIdleBehavior();
+        bleDevice.removeEventListener('gattserverdisconnected', onBLEDisconnected);
+        bleDevice.addEventListener('gattserverdisconnected', onBLEDisconnected);
+
+        await connectGattWithRetry(bleDevice, 3);
         speakAndMove("Yay! I'm ready to play!", "EXCITED", "H", true);
-
-        device.addEventListener('gattserverdisconnected', () => {
-          bleStatus.textContent = "BLE: OFF";
-          bleStatus.classList.remove("connected");
-          bleCharacteristic = null;
-        });
       } catch (err) {
+        bleDevice = null;
+        bleStatus.textContent = "BLE: OFF";
+        bleStatus.className = "badge";
         bubble.textContent = "Bluetooth failed: " + err.message;
+      }
+    }
+
+    async function connectGattWithRetry(device, maxRetries) {
+      for (let attempt = 1; attempt <= maxRetries; attempt++) {
+        try {
+          const server = await device.gatt.connect();
+          const service = await server.getPrimaryService(SERVICE_UUID);
+          bleCharacteristic = await service.getCharacteristic(CHARACTERISTIC_UUID);
+
+          bleStatus.textContent = "BLE: ON";
+          bleStatus.className = "badge connected";
+          resetIdleBehavior();
+          return true;
+        } catch (e) {
+          if (attempt === maxRetries) throw e;
+          await new Promise(r => setTimeout(r, 800));
+        }
+      }
+    }
+
+    async function onBLEDisconnected() {
+      bleCharacteristic = null;
+      if (manualDisconnect || !bleDevice || isReconnecting) {
+        bleStatus.textContent = "BLE: OFF";
+        bleStatus.className = "badge";
+        return;
+      }
+
+      isReconnecting = true;
+      bleStatus.textContent = "BLE: 再接続中...";
+      bleStatus.className = "badge reconnecting";
+
+      try {
+        // ESP32側の再起動・アドバタイズ再開を少し待ってから自動リトライ
+        await new Promise(r => setTimeout(r, 600));
+        await connectGattWithRetry(bleDevice, 4);
+        bubble.textContent = "Auto-reconnected!";
+      } catch (err) {
+        bleStatus.textContent = "BLE: OFF";
+        bleStatus.className = "badge";
+        bubble.textContent = "Disconnected. Tap BT button to reconnect.";
+      } finally {
+        isReconnecting = false;
       }
     }
 
@@ -1135,6 +1203,7 @@
         console.error("BLE Write Error:", err);
       }
     }
+    /* ============================================================ */
 
     function speakAndMove(text, emote, actionCmd, resumeAfter = true) {
       clearTimeout(speechFallbackTimer);
