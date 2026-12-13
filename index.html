@@ -1,12 +1,12 @@
 <!DOCTYPE html>
-<!-- AI Pet Skye - Hybrid HUD v1.8 (Slower Speech 0.81 & Resilient Mic Auto-Retry) -->
+<!-- AI Pet Skye - Hybrid HUD v1.9 (Singing Repertoire & Birthday Trigger Edition) -->
 <html lang="en">
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
   <meta name="mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
-  <title>AI Pet Skye - Hybrid HUD v1.8</title>
+  <title>AI Pet Skye - Hybrid HUD v1.9</title>
   <style>
     * { box-sizing: border-box; user-select: none; -webkit-tap-highlight-color: transparent; }
     html, body {
@@ -256,6 +256,24 @@
     .state-excited .robo-eye::after, .state-excited .cyber-lash { display: none; }
     @keyframes spinStar { from { transform: rotate(-10deg) scale(0.95); } to { transform: rotate(10deg) scale(1.1); } }
 
+    /* 歌唱中の音符目 */
+    .state-singing .robo-eye {
+      animation: singNote 0.55s infinite alternate ease-in-out;
+      background: transparent;
+      box-shadow: none;
+      display: flex;
+      justify-content: center;
+      align-items: center;
+    }
+    .state-singing .robo-eye::before {
+      content: '♪';
+      font-size: min(11vw, 6.2vh);
+      color: #ff66b8;
+      text-shadow: 0 0 16px #ff4da6, 0 0 28px #38bdf8;
+    }
+    .state-singing .robo-eye::after, .state-singing .cyber-lash { display: none; }
+    @keyframes singNote { from { transform: rotate(-12deg) scale(0.94); } to { transform: rotate(12deg) scale(1.12); } }
+
     .state-surprised .robo-eye { animation: none; width: 98%; height: 96%; }
     .state-sleepy .robo-eye { animation: none; height: 14%; border-radius: 999px; opacity: 0.65; }
     .state-sleepy .robo-eye::after, .state-sleepy .cyber-lash { display: none; }
@@ -461,7 +479,7 @@
   <div class="unhide-zone" onclick="handleFaceTap()" ondblclick="togglePureFace()" title="ダブルタップでUI再表示"></div>
 
   <div class="status-bar">
-    <span class="brand-tag">SKYE // HUD v1.8</span>
+    <span class="brand-tag">SKYE // HUD v1.9</span>
     <div class="status-right">
       <span id="bleStatus" class="badge">BLE: OFF</span>
       <span id="battBadge" class="badge" style="display:none;">🔋 --%</span>
@@ -543,7 +561,7 @@
     <div class="modal-content">
       <h3 style="margin-top:0; margin-bottom:6px;">Skye 設定</h3>
       <label for="nicknameInput">呼んでほしい名前（ニックネーム）</label>
-      <input type="text" id="nicknameInput" placeholder="例: パパ / りんちゃん (空欄でもOK)" />
+      <input type="text" id="nicknameInput" placeholder="例: Papa / Rinka (空欄でもOK)" />
       <label for="apiKeyInput">Gemini API キー</label>
       <input type="password" id="apiKeyInput" placeholder="AQ.... / AIzaSy..." />
       <div style="display:flex; gap:10px; justify-content:flex-end; margin-top:6px;">
@@ -608,14 +626,20 @@
     let lastDetectedFaceTime = Date.now();
     let lastFaceSeenTime = Date.now();
 
-    // 3分顔未検知お散歩（標準ON・360度見渡し）・ダンス・かまってアピール状態
+    // 3分顔未検知お散歩・ダンス・歌唱・かまってアピール状態
     let patrolModeEnabled = true;
     let patrolDirectionRight = true;
     let isPatrolling = false;
     let patrolAbortRequested = false;
     let lastPatrolTime = 0;
     let isDancing = false;
+    let isSinging = false;
+    let singAbortRequested = false;
+    let lastRandomSongId = "";
     let lastAttentionGrabTime = 0;
+
+    // Web Audio API シンセ音源
+    let audioCtx = null;
 
     // スマホバッテリー状態
     let phoneBatteryLevel = 1.0;
@@ -699,6 +723,392 @@
     const debugCtx = debugCanvas.getContext('2d');
     const camVideo = document.getElementById('camVideo');
 
+    /* ======================== 5曲の楽譜・歌唱エンジン ======================== */
+    const NOTE_FREQ = {
+      REST: 0,
+      CLAP: -1,
+      C4: 261.63, D4: 293.66, E4: 329.63, F4: 349.23, G4: 392.00, A4: 440.00, Bb4: 466.16, B4: 493.88,
+      C5: 523.25, D5: 587.33, E5: 659.25, F5: 698.46, G5: 783.99
+    };
+
+    const SKYE_SONGS = {
+      twinkle: {
+        id: "twinkle",
+        title: "Twinkle, Twinkle, Little Star",
+        intro: "Yay! Let's sing Twinkle, Twinkle, Little Star!",
+        tempo: 132,
+        wiggleAt: [0, 14, 28],
+        notes: [
+          ["C4", 1, "♪ Twinkle, twinkle, little star,"],
+          ["C4", 1, null], ["G4", 1, null], ["G4", 1, null],
+          ["A4", 1, null], ["A4", 1, null], ["G4", 2, null],
+
+          ["F4", 1, "♪ How I wonder what you are!"],
+          ["F4", 1, null], ["E4", 1, null], ["E4", 1, null],
+          ["D4", 1, null], ["D4", 1, null], ["C4", 2, null],
+
+          ["G4", 1, "♪ Up above the world so high,"],
+          ["G4", 1, null], ["F4", 1, null], ["F4", 1, null],
+          ["E4", 1, null], ["E4", 1, null], ["D4", 2, null],
+
+          ["G4", 1, "♪ Like a diamond in the sky!"],
+          ["G4", 1, null], ["F4", 1, null], ["F4", 1, null],
+          ["E4", 1, null], ["E4", 1, null], ["D4", 2, null],
+
+          ["C4", 1, "♪ Twinkle, twinkle, little star,"],
+          ["C4", 1, null], ["G4", 1, null], ["G4", 1, null],
+          ["A4", 1, null], ["A4", 1, null], ["G4", 2, null],
+
+          ["F4", 1, "♪ How I wonder what you are!"],
+          ["F4", 1, null], ["E4", 1, null], ["E4", 1, null],
+          ["D4", 1, null], ["D4", 1, null], ["C4", 2, null]
+        ]
+      },
+      abc: {
+        id: "abc",
+        title: "ABC Song",
+        intro: "Woof! Let's sing the A-B-C song together!",
+        tempo: 136,
+        wiggleAt: [0, 16, 26],
+        notes: [
+          ["C4", 1, "♪ A - B - C - D - E - F - G,"],
+          ["C4", 1, null], ["G4", 1, null], ["G4", 1, null],
+          ["A4", 1, null], ["A4", 1, null], ["G4", 2, null],
+
+          ["F4", 1, "♪ H - I - J - K - L-M-N-O-P,"],
+          ["F4", 1, null], ["E4", 1, null], ["E4", 1, null],
+          ["D4", 0.5, null], ["D4", 0.5, null], ["D4", 0.5, null], ["D4", 0.5, null], ["C4", 2, null],
+
+          ["G4", 1.5, "♪ Q - R - S, T - U - V,"],
+          ["G4", 0.5, null], ["F4", 2, null],
+          ["E4", 1.5, null], ["E4", 0.5, null], ["D4", 2, null],
+
+          ["G4", 1.5, "♪ W - X, Y and Z!"],
+          ["G4", 0.5, null], ["F4", 2, null],
+          ["E4", 1.5, null], ["E4", 0.5, null], ["D4", 2, null],
+
+          ["C4", 1, "♪ Now I know my A - B - Cs,"],
+          ["C4", 1, null], ["G4", 1, null], ["G4", 1, null],
+          ["A4", 1, null], ["A4", 1, null], ["G4", 2, null],
+
+          ["F4", 1, "♪ Next time won't you sing with me?"],
+          ["F4", 1, null], ["E4", 1, null], ["E4", 1, null],
+          ["D4", 1, null], ["D4", 1, null], ["C4", 2, null]
+        ]
+      },
+      happy: {
+        id: "happy",
+        title: "If You're Happy and You Know It",
+        intro: "Clap your hands! Here is If You're Happy and You Know It!",
+        tempo: 144,
+        wiggleAt: [0, 12, 24],
+        notes: [
+          ["C4", 0.5, "♪ If you're happy and you know it, clap your hands!"],
+          ["C4", 0.5, null], ["F4", 1, null], ["F4", 1, null],
+          ["F4", 1, null], ["F4", 1, null], ["E4", 1, null], ["F4", 1, null], ["G4", 2, null],
+          ["CLAP", 1, "♪ *Clap! Clap!*"], ["CLAP", 1, null],
+
+          ["C4", 0.5, "♪ If you're happy and you know it, clap your hands!"],
+          ["C4", 0.5, null], ["G4", 1, null], ["G4", 1, null],
+          ["G4", 1, null], ["G4", 1, null], ["F4", 1, null], ["G4", 1, null], ["A4", 2, null],
+          ["CLAP", 1, "♪ *Clap! Clap!*"], ["CLAP", 1, null],
+
+          ["A4", 0.5, "♪ If you're happy and you know it, then your face will surely show it,"],
+          ["A4", 0.5, null], ["Bb4", 1, null], ["Bb4", 1, null], ["Bb4", 1, null],
+          ["D4", 1, null], ["Bb4", 1, null], ["Bb4", 1, null], ["A4", 1, null], ["A4", 1, null],
+
+          ["G4", 0.5, "♪ If you're happy and you know it, clap your hands!"],
+          ["G4", 0.5, null], ["F4", 1, null], ["F4", 1, null],
+          ["A4", 1, null], ["A4", 1, null], ["G4", 1, null], ["E4", 1, null], ["F4", 2, null]
+        ]
+      },
+      march: {
+        id: "march",
+        title: "Skye's Patrol March",
+        intro: "Paws up! Here is my original Patrol March!",
+        tempo: 142,
+        wiggleAt: [0, 9, 18, 27],
+        notes: [
+          ["G4", 0.5, "♪ Paws up high, ready to fly!"],
+          ["E4", 0.5, null], ["C5", 1, null], ["G4", 1, null], ["E5", 1, null],
+          ["D5", 0.5, null], ["C5", 0.5, null], ["D5", 1, null], ["G4", 2, null],
+
+          ["A4", 0.5, "♪ Skye is zooming through the sky!"],
+          ["B4", 0.5, null], ["C5", 1, null], ["G4", 1, null], ["E4", 1, null],
+          ["F4", 0.5, null], ["E4", 0.5, null], ["D4", 1, null], ["C4", 2, null],
+
+          ["E4", 0.5, "♪ Woof-woof! Pup-pup-boogie time!"],
+          ["G4", 0.5, null], ["C5", 1, null], ["E5", 1, null], ["D5", 1, null],
+          ["C5", 0.5, null], ["A4", 0.5, null], ["G4", 1, null], ["E5", 2, null],
+
+          ["D5", 0.5, "♪ This pup's gotta fly! Yay!"],
+          ["B4", 0.5, null], ["C5", 1.5, null], ["G4", 0.5, null], ["C5", 2, null]
+        ]
+      },
+      bday: {
+        id: "bday",
+        title: "Happy Birthday to You",
+        intro: "Happy Birthday! Let's celebrate together!",
+        tempo: 124,
+        wiggleAt: [0, 12, 19],
+        notes: [
+          ["C4", 0.75, "♪ Happy Birthday to you,"],
+          ["C4", 0.25, null], ["D4", 1, null], ["C4", 1, null], ["F4", 1, null], ["E4", 2, null],
+
+          ["C4", 0.75, "♪ Happy Birthday to you,"],
+          ["C4", 0.25, null], ["D4", 1, null], ["C4", 1, null], ["G4", 1, null], ["F4", 2, null],
+
+          ["C4", 0.75, "♪ Happy Birthday, dear {NAME}~"],
+          ["C4", 0.25, null], ["C5", 1, null], ["A4", 1, null], ["F4", 1, null], ["E4", 1, null], ["D4", 2, null],
+
+          ["Bb4", 0.75, "♪ Happy Birthday to you!"],
+          ["Bb4", 0.25, null], ["A4", 1, null], ["F4", 1, null], ["G4", 1, null], ["F4", 2.5, null]
+        ]
+      }
+    };
+
+    const RANDOM_SONG_POOL = ["twinkle", "abc", "happy", "march"];
+
+    function ensureAudioContext() {
+      if (!audioCtx) {
+        const AudioContextClass = window.AudioContext || window.webkitAudioContext;
+        if (AudioContextClass) {
+          audioCtx = new AudioContextClass();
+        }
+      }
+      if (audioCtx && audioCtx.state === "suspended") {
+        audioCtx.resume().catch(() => {});
+      }
+      return audioCtx;
+    }
+
+    // 可愛いオルゴール・ベル音色を1音鳴らす
+    function playBellTone(freq, durationSec) {
+      const ctx = ensureAudioContext();
+      if (!ctx || freq <= 0) return;
+
+      const now = ctx.currentTime;
+      const oscMain = ctx.createOscillator();
+      const oscOver = ctx.createOscillator();
+      const gain = ctx.createGain();
+
+      oscMain.type = "sine";
+      oscMain.frequency.setValueAtTime(freq, now);
+
+      oscOver.type = "triangle";
+      oscOver.frequency.setValueAtTime(freq * 2, now);
+
+      const overGain = ctx.createGain();
+      overGain.gain.setValueAtTime(0.08, now);
+
+      gain.gain.setValueAtTime(0.001, now);
+      gain.gain.linearRampToValueAtTime(0.24, now + 0.025);
+      gain.gain.exponentialRampToValueAtTime(0.001, now + Math.max(0.14, durationSec * 0.95));
+
+      oscMain.connect(gain);
+      oscOver.connect(overGain);
+      overGain.connect(gain);
+      gain.connect(ctx.destination);
+
+      oscMain.start(now);
+      oscOver.start(now);
+      oscMain.stop(now + durationSec);
+      oscOver.stop(now + durationSec);
+    }
+
+    // 手拍子風の可愛いパーカッション音
+    function playClapSound() {
+      const ctx = ensureAudioContext();
+      if (!ctx) return;
+
+      const now = ctx.currentTime;
+      const bufferSize = Math.floor(ctx.sampleRate * 0.12);
+      const buffer = ctx.createBuffer(1, bufferSize, ctx.sampleRate);
+      const data = buffer.getChannelData(0);
+      for (let i = 0; i < bufferSize; i++) {
+        data[i] = (Math.random() * 2 - 1) * Math.exp(-i / (ctx.sampleRate * 0.025));
+      }
+
+      const noise = ctx.createBufferSource();
+      noise.buffer = buffer;
+
+      const filter = ctx.createBiquadFilter();
+      filter.type = "bandpass";
+      filter.frequency.setValueAtTime(1400, now);
+      filter.Q.setValueAtTime(1.2, now);
+
+      const gain = ctx.createGain();
+      gain.gain.setValueAtTime(0.35, now);
+      gain.gain.exponentialRampToValueAtTime(0.01, now + 0.11);
+
+      noise.connect(filter);
+      filter.connect(gain);
+      gain.connect(ctx.destination);
+      noise.start(now);
+    }
+
+    function pickRandomNonBirthdaySong() {
+      const candidates = RANDOM_SONG_POOL.filter(id => id !== lastRandomSongId);
+      const chosenId = candidates[Math.floor(Math.random() * candidates.length)];
+      lastRandomSongId = chosenId;
+      return chosenId;
+    }
+
+    // ユーザーの発話から歌のリクエストを判定（誕生日は専用トリガー、通常は4曲ランダム）
+    function detectSongRequest(userText) {
+      const raw = userText || "";
+      const lower = raw.toLowerCase();
+
+      // 1. 誕生日関連（「ハッピーバースデーの歌、歌って」「今日は誕生日だよ」など）
+      if (
+        raw.includes("誕生日") ||
+        raw.includes("たんじょうび") ||
+        raw.includes("バースデー") ||
+        raw.includes("ハピバ") ||
+        lower.includes("birthday")
+      ) {
+        return "bday";
+      }
+
+      // 2. 個別の曲名指定
+      if (raw.includes("きらきら") || raw.includes("キラキラ") || raw.includes("星") || lower.includes("twinkle") || lower.includes("star")) {
+        return "twinkle";
+      }
+      if (lower.includes("abc") || raw.includes("エービーシー") || raw.includes("アルファベット")) {
+        return "abc";
+      }
+      if (raw.includes("幸せなら") || raw.includes("しあわせなら") || raw.includes("手をたたこう") || lower.includes("happy and you know")) {
+        return "happy";
+      }
+      if (raw.includes("マーチ") || raw.includes("パトロール") || raw.includes("行進") || lower.includes("march")) {
+        return "march";
+      }
+
+      // 3. 一般的な「歌って」リクエスト（ハッピーバースデー以外の4曲からランダム）
+      if (
+        raw.includes("歌って") ||
+        raw.includes("うたって") ||
+        raw.includes("歌うたって") ||
+        raw.includes("歌を") ||
+        raw.includes("うたを") ||
+        raw.includes("一曲") ||
+        lower.includes("sing") ||
+        lower.includes("song")
+      ) {
+        return pickRandomNonBirthdaySong();
+      }
+
+      return null;
+    }
+
+    async function performSong(songId) {
+      const song = SKYE_SONGS[songId] || SKYE_SONGS[pickRandomNonBirthdaySong()];
+      if (isSinging) return;
+
+      ensureAudioContext();
+      isSinging = true;
+      singAbortRequested = false;
+      isSpeakingNow = true;
+      stopListeningOnly();
+      resetIdleBehavior();
+
+      // 曲のタイトルを元気よく紹介してから歌い始める
+      await new Promise((resolve) => {
+        clearTimeout(speechFallbackTimer);
+        bubble.textContent = song.intro;
+        setExpression("excited");
+        cuteMouth.classList.add("talking");
+        waveOverlay.classList.add("active");
+        sendCommand("H");
+
+        let done = false;
+        const finishIntro = () => {
+          if (done) return;
+          done = true;
+          clearTimeout(speechFallbackTimer);
+          resolve();
+        };
+
+        if (!('speechSynthesis' in window)) {
+          setTimeout(finishIntro, 1200);
+          return;
+        }
+        if (!selectedVoice) loadNaturalVoice();
+        speechFallbackTimer = setTimeout(finishIntro, 4200);
+
+        const utter = new SpeechSynthesisUtterance(song.intro);
+        if (selectedVoice) utter.voice = selectedVoice;
+        utter.lang = "en-US";
+        utter.pitch = 1.1;
+        utter.rate = 0.84;
+        utter.onend = finishIntro;
+        utter.onerror = finishIntro;
+
+        if (window.speechSynthesis.speaking || window.speechSynthesis.pending) {
+          window.speechSynthesis.cancel();
+          setTimeout(() => window.speechSynthesis.speak(utter), 50);
+        } else {
+          window.speechSynthesis.speak(utter);
+        }
+      });
+
+      if (singAbortRequested) {
+        isSinging = false;
+        isSpeakingNow = false;
+        cuteMouth.classList.remove("talking");
+        waveOverlay.classList.remove("active");
+        return;
+      }
+
+      // 歌唱モードへ切り替え（音符の目・口パク・波形）
+      setExpression("singing");
+      cuteMouth.classList.add("talking");
+      waveOverlay.classList.add("active");
+
+      const beatSec = 60 / song.tempo;
+      const userName = getDisplayName();
+
+      for (let i = 0; i < song.notes.length; i++) {
+        if (singAbortRequested) break;
+
+        const [noteKey, beats, lyric] = song.notes[i];
+        const durSec = beats * beatSec;
+
+        if (lyric) {
+          bubble.textContent = lyric.replace("{NAME}", userName);
+        }
+
+        if (song.wiggleAt && song.wiggleAt.includes(i) && !isLowBatteryEco()) {
+          sendCommand("H");
+        }
+
+        const freq = NOTE_FREQ[noteKey] ?? 0;
+        if (freq === -1) {
+          playClapSound();
+        } else if (freq > 0) {
+          playBellTone(freq, durSec);
+        }
+
+        await new Promise((r) => setTimeout(r, durSec * 1000));
+      }
+
+      isSinging = false;
+      cuteMouth.classList.remove("talking");
+      waveOverlay.classList.remove("active");
+      resetIdleBehavior();
+
+      if (singAbortRequested) {
+        isSpeakingNow = false;
+        return;
+      }
+
+      const outro = (song.id === "bday")
+        ? `Happy Birthday again, ${userName}! Make a big wish!`
+        : "Ta-da! How was my song?";
+      speakAndMove(outro, "HAPPY", "H", true);
+    }
+    /* ====================================================================== */
+
     /* --- ニックネーム・時間帯・バッテリーヘルパー --- */
     function getUserNickname() {
       return (localStorage.getItem("SKYE_NICKNAME") || "").trim();
@@ -768,6 +1178,7 @@
     let lastPetTime = 0;
 
     faceArea.addEventListener('pointerdown', (e) => {
+      ensureAudioContext();
       touchStartX = e.clientX;
       touchStartY = e.clientY;
       petTriggered = false;
@@ -794,6 +1205,7 @@
       if (now - lastPetTime < 2200) return;
       lastPetTime = now;
       patrolAbortRequested = true;
+      singAbortRequested = true;
 
       if (currentState === "sleepy") {
         setExpression("normal");
@@ -824,7 +1236,7 @@
         langBtn.classList.remove("active-btn");
         bubble.textContent = "マイク言語: 日本語";
       }
-      if (activeRecognition && !isSpeakingNow) {
+      if (activeRecognition && !isSpeakingNow && !isSinging) {
         startListening(false);
       }
     }
@@ -928,7 +1340,7 @@
         }
         resetIdleBehavior();
         setTimeout(() => {
-          if (!isSpeakingNow) {
+          if (!isSpeakingNow && !isSinging) {
             startListening(true);
           }
         }, 350);
@@ -963,6 +1375,7 @@
     function enterDeepSleep() {
       isDeepSleeping = true;
       patrolAbortRequested = true;
+      singAbortRequested = true;
       stopListeningForce();
       clearTimeout(dozeTimer);
       clearTimeout(deepSleepTimer);
@@ -988,7 +1401,7 @@
 
       const dozeMs = getCurrentDozeTimeoutMs();
       dozeTimer = setTimeout(() => {
-        if (isPatrolling || isDancing) return;
+        if (isPatrolling || isDancing || isSinging) return;
         stopListeningForce();
         setExpression("sleepy");
         bubble.textContent = cameraWantOn
@@ -997,7 +1410,7 @@
       }, dozeMs);
 
       deepSleepTimer = setTimeout(() => {
-        if (currentState === "sleepy" && !isPatrolling && !isDancing) {
+        if (currentState === "sleepy" && !isPatrolling && !isDancing && !isSinging) {
           enterDeepSleep();
         }
       }, DEEP_SLEEP_TIMEOUT_MS);
@@ -1006,7 +1419,7 @@
     /* --- 3分顔未検知時の自動360度お散歩パトロール監視 --- */
     setInterval(() => {
       if (!patrolModeEnabled || !bleCharacteristic) return;
-      if (isDeepSleeping || isPatrolling || isDancing || isSpeakingNow) return;
+      if (isDeepSleeping || isPatrolling || isDancing || isSinging || isSpeakingNow) return;
       if (isLowBatteryEco()) return;
 
       const now = Date.now();
@@ -1024,7 +1437,7 @@
     }, 4000);
 
     async function runPatrolSequence() {
-      if (isPatrolling || isDancing || !bleCharacteristic) return;
+      if (isPatrolling || isDancing || isSinging || !bleCharacteristic) return;
       isPatrolling = true;
       patrolAbortRequested = false;
       lastPatrolTime = Date.now();
@@ -1370,6 +1783,7 @@
             !isSpeakingNow &&
             !isPatrolling &&
             !isDancing &&
+            !isSinging &&
             !isLowBatteryEco() &&
             now - lastFaceSeenTime > 75000 &&
             now - lastInteractionTime > 45000 &&
@@ -1387,6 +1801,7 @@
             !isSpeakingNow &&
             !isPatrolling &&
             !isDancing &&
+            !isSinging &&
             !isLowBatteryEco()
           ) {
             const offset = targetRawX - 0.5;
@@ -1466,13 +1881,13 @@
     }
 
     setInterval(() => {
-      if (currentState === "normal" && !presenceDetectedNow && !isPatrolling) {
+      if (currentState === "normal" && !presenceDetectedNow && !isPatrolling && !isSinging) {
         const rx = (Math.random() - 0.5) * 22;
         const ry = (Math.random() - 0.5) * 16;
         eyesStage.style.transform = `translate(${rx.toFixed(1)}px, ${ry.toFixed(1)}px)`;
         mouthRow.style.transform = `translate(${(rx * 0.45).toFixed(1)}px, ${(ry * 0.45).toFixed(1)}px)`;
         setTimeout(() => {
-          if (currentState === "normal" && !presenceDetectedNow && !isPatrolling) {
+          if (currentState === "normal" && !presenceDetectedNow && !isPatrolling && !isSinging) {
             resetEyePosition();
           }
         }, 1200);
@@ -1516,6 +1931,12 @@
         rightCheek.classList.add("bright");
         hybridStage.classList.add("glow");
         cuteMouth.textContent = "D";
+      } else if (state === "singing") {
+        eyesStage.classList.add("state-singing", "bounce");
+        leftCheek.classList.add("bright");
+        rightCheek.classList.add("bright");
+        hybridStage.classList.add("glow");
+        cuteMouth.textContent = "o";
       } else if (state === "surprised") {
         eyesStage.classList.add("state-surprised");
         cuteMouth.textContent = "O";
@@ -1526,7 +1947,15 @@
     }
 
     function handleFaceTap() {
+      ensureAudioContext();
       patrolAbortRequested = true;
+      if (isSinging) {
+        singAbortRequested = true;
+        isSinging = false;
+        isSpeakingNow = false;
+        cuteMouth.classList.remove("talking");
+        waveOverlay.classList.remove("active");
+      }
       if (currentState === "sleepy") {
         setExpression("normal");
       }
@@ -1536,6 +1965,7 @@
 
     /* ========== Web Bluetooth 接続＆自動再接続ロジック ========== */
     async function connectBLE() {
+      ensureAudioContext();
       manualDisconnect = false;
 
       if (bleDevice) {
@@ -1634,6 +2064,7 @@
 
     function emergencyStop() {
       patrolAbortRequested = true;
+      singAbortRequested = true;
       isDancing = false;
       sendCommand('S');
     }
@@ -1718,13 +2149,13 @@
         waveOverlay.classList.remove("active");
         if (resumeAfter && continuousMode && sessionActive) {
           restartListenTimer = setTimeout(() => {
-            if (continuousMode && sessionActive && !isSpeakingNow && currentState !== "sleepy") {
+            if (continuousMode && sessionActive && !isSpeakingNow && !isSinging && currentState !== "sleepy") {
               startListening(false);
             }
           }, 500);
         } else {
           setTimeout(() => {
-            if (!isSpeakingNow && currentState !== "listening" && currentState !== "sleepy") {
+            if (!isSpeakingNow && !isSinging && currentState !== "listening" && currentState !== "sleepy") {
               setExpression("normal");
             }
           }, 2200);
@@ -1737,7 +2168,6 @@
       }
       if (!selectedVoice) loadNaturalVoice();
 
-      // 話す速度 0.81 に合わせて余裕を持ったフォールバック時間を設定
       const maxDuration = Math.max(4800, text.length * 165);
       speechFallbackTimer = setTimeout(afterSpeech, maxDuration);
 
@@ -1746,7 +2176,7 @@
         if (selectedVoice) utter.voice = selectedVoice;
         utter.lang = "en-US";
         utter.pitch = 1.08;
-        utter.rate = 0.81; // ゆっくり聞き取りやすい速度（従来の90%）
+        utter.rate = 0.81;
         utter.onend = afterSpeech;
         utter.onerror = afterSpeech;
         window.speechSynthesis.speak(utter);
@@ -1780,8 +2210,9 @@
     }
 
     function startListening(isManualTap = false) {
-      if (isSpeakingNow) return;
+      if (isSpeakingNow || isSinging) return;
       if (isManualTap) {
+        ensureAudioContext();
         patrolAbortRequested = true;
         sessionActive = true;
         resetIdleBehavior();
@@ -1811,7 +2242,6 @@
       listenTimeout = setTimeout(() => {
         if (!gotResult && activeRecognition === recognition) {
           try { recognition.stop(); } catch (e) {}
-          // 万が一ブラウザ側で onend が発火しない場合でも1.5秒後に強制リカバリー
           listenWatchdogTimer = setTimeout(() => {
             if (!gotResult && activeRecognition === recognition) {
               activeRecognition = null;
@@ -1842,6 +2272,14 @@
           return;
         }
 
+        // 歌のリクエスト判定（誕生日は専用トリガー、通常は4曲からランダム）
+        const requestedSongId = detectSongRequest(userText);
+        if (requestedSongId) {
+          if (continuousMode) sessionActive = true;
+          await performSong(requestedSongId);
+          return;
+        }
+
         setExpression("thinking");
         bubble.textContent = "Thinking... (" + userText + ")";
         await handleUserSpeech(userText);
@@ -1859,7 +2297,6 @@
           bubble.textContent = "Mic permission denied.";
           return;
         }
-        // aborted や network 等の場合は少し長め(600ms)に待ってから安全に再起動
         const retryWait = (event.error === "no-speech") ? 350 : 600;
         handleListenIdleEnd(retryWait);
       };
@@ -1877,22 +2314,21 @@
       try {
         recognition.start();
       } catch (e) {
-        // 前のマイク終了処理と衝突した場合は諦めず 550ms 後に自動リトライ
         clearTimeout(listenTimeout);
         clearTimeout(listenWatchdogTimer);
         activeRecognition = null;
-        if (!isSpeakingNow) {
+        if (!isSpeakingNow && !isSinging) {
           handleListenIdleEnd(550);
         }
       }
     }
 
     function handleListenIdleEnd(delayMs = 350) {
-      if (isSpeakingNow) return;
+      if (isSpeakingNow || isSinging) return;
       clearTimeout(restartListenTimer);
       if (continuousMode && sessionActive && (Date.now() - lastInteractionTime < getCurrentDozeTimeoutMs())) {
         restartListenTimer = setTimeout(() => {
-          if (continuousMode && sessionActive && !isSpeakingNow && currentState !== "sleepy") {
+          if (continuousMode && sessionActive && !isSpeakingNow && !isSinging && currentState !== "sleepy") {
             startListening(false);
           }
         }, delayMs);
@@ -2106,7 +2542,7 @@ If the user asks for a quiz or game ("クイズ", "quiz", "game"), ask one easy,
 Otherwise, react warmly to what they said and add a short playful remark or ask one easy follow-up question.
 At the very end of your reply, append TWO tags:
 1. One emotion tag from: [EMOTE:HAPPY], [EMOTE:LOVE], [EMOTE:EXCITED], [EMOTE:SURPRISED], or [EMOTE:NORMAL]
-2. One physical action tag from: [ACTION:F] (come closer), [ACTION:B] (step backward), [ACTION:D] (do a fun dance when asked to dance), [ACTION:H] (happy wiggle), [ACTION:L] (turn left), [ACTION:R] (turn right), or [ACTION:NONE]
+2. One physical action tag from: [ACTION:F] (come closer), [ACTION:B] (step backward), [ACTION:D] (do a fun dance when asked to dance), [ACTION:SING_BDAY] (ONLY when user mentions birthday / 誕生日), [ACTION:SING_RANDOM] (when user asks to sing a song without specifying birthday), [ACTION:H] (happy wiggle), [ACTION:L] (turn left), [ACTION:R] (turn right), or [ACTION:NONE]
 Example output: Ooh, curry sounds yummy! Do you like it sweet or spicy? [EMOTE:EXCITED] [ACTION:H]`;
 
       const contentsPayload = [
@@ -2182,10 +2618,19 @@ Example output: Ooh, curry sounds yummy! Do you like it sweet or spicy? [EMOTE:E
           }
 
           let action = "NONE";
-          const actionMatch = reply.match(/\[ACTION:(F|B|D|H|L|R|NONE)\]/);
+          const actionMatch = reply.match(/\[ACTION:(F|B|D|SING_BDAY|SING_RANDOM|H|L|R|NONE)\]/);
           if (actionMatch) {
             action = actionMatch[1];
             reply = reply.replace(actionMatch[0], "");
+          }
+
+          if (action === "SING_BDAY") {
+            await performSong("bday");
+            return;
+          }
+          if (action === "SING_RANDOM") {
+            await performSong(pickRandomNonBirthdaySong());
+            return;
           }
 
           speakAndMove(reply.trim(), emote, action, true);
