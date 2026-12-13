@@ -1,12 +1,12 @@
 <!DOCTYPE html>
-<!-- AI Pet Skye - Hybrid HUD v1.1 -->
+<!-- AI Pet Skye - Hybrid HUD v1.2 -->
 <html lang="en">
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
   <meta name="mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
-  <title>AI Pet Skye - Hybrid HUD v1.1</title>
+  <title>AI Pet Skye - Hybrid HUD v1.2</title>
   <style>
     * { box-sizing: border-box; user-select: none; -webkit-tap-highlight-color: transparent; }
     html, body {
@@ -454,7 +454,7 @@
   <div class="unhide-zone" onclick="handleFaceTap()" ondblclick="togglePureFace()" title="ダブルタップでUI再表示"></div>
 
   <div class="status-bar">
-    <span class="brand-tag">SKYE // HUD v1.1</span>
+    <span class="brand-tag">SKYE // HUD v1.2</span>
     <div class="status-right">
       <span id="bleStatus" class="badge">BLE: OFF</span>
       <button id="langBtn" class="mini" onclick="toggleRecognitionLang()">🌐 日本語</button>
@@ -560,11 +560,9 @@
     let currentState = "normal";
     let isDeepSleeping = false;
 
-    // レスポンス最速のモデル（gemini-2.5-flash-lite）を最優先に設定
-    const GEMINI_MODELS = [
-      "gemini-2.5-flash-lite",
-      "gemini-2.5-flash"
-    ];
+    // 現在のAPIキーで利用可能なモデル一覧を自動キャッシュ
+    let cachedAvailableModels = null;
+    let cachedModelsForKey = "";
 
     let recognitionLang = "ja-JP";
 
@@ -1390,7 +1388,7 @@
     }
 
     function isRetryableModelError(status, errMsg) {
-      if (status === 429 || status === 500 || status === 502 || status === 503 || status === 504 || status === 404) {
+      if (status === 400 || status === 429 || status === 500 || status === 502 || status === 503 || status === 504 || status === 404) {
         return true;
       }
       const lower = (errMsg || "").toLowerCase();
@@ -1449,13 +1447,109 @@
       }
     }
 
+    async function getAvailableGeminiModels(apiKey) {
+      if (cachedAvailableModels && cachedModelsForKey === apiKey) {
+        return cachedAvailableModels;
+      }
+
+      const fallbackModels = [
+        "models/gemini-flash-lite-latest",
+        "models/gemini-flash-latest",
+        "models/gemini-2.5-flash-lite",
+        "models/gemini-2.5-flash"
+      ];
+
+      try {
+        const res = await fetch(
+          `https://generativelanguage.googleapis.com/v1beta/models?key=${encodeURIComponent(apiKey)}`
+        );
+        if (!res.ok) {
+          return fallbackModels;
+        }
+        const data = await res.json();
+        const allModels = data.models || [];
+
+        const candidates = allModels
+          .filter((m) => {
+            const name = (m.name || "").toLowerCase();
+            const methods = m.supportedGenerationMethods || [];
+            if (!methods.includes("generateContent")) return false;
+            if (!name.includes("gemini")) return false;
+            if (!name.includes("flash") && !name.includes("lite")) return false;
+            if (
+              name.includes("embedding") ||
+              name.includes("vision") ||
+              name.includes("image") ||
+              name.includes("audio") ||
+              name.includes("tts") ||
+              name.includes("robotics") ||
+              name.includes("computer-use") ||
+              name.includes("deep-research")
+            ) {
+              return false;
+            }
+            return true;
+          })
+          .map((m) => m.name);
+
+        if (!candidates.length) {
+          return fallbackModels;
+        }
+
+        candidates.sort((a, b) => {
+          const score = (name) => {
+            const n = name.toLowerCase();
+            if (n.includes("lite") && !n.includes("preview")) return 1;
+            if (n.includes("lite")) return 2;
+            if (n.includes("flash-latest")) return 3;
+            if (n.includes("flash") && !n.includes("preview") && !n.includes("exp")) return 4;
+            if (n.includes("flash")) return 5;
+            return 6;
+          };
+          return score(a) - score(b);
+        });
+
+        cachedAvailableModels = candidates.slice(0, 4);
+        cachedModelsForKey = apiKey;
+        return cachedAvailableModels;
+      } catch (e) {
+        return fallbackModels;
+      }
+    }
+
+    async function requestGenerateContent(fullModelPath, apiKey, systemInstructionText, contentsPayload, useZeroThinking, signal) {
+      const generationConfig = {
+        maxOutputTokens: 250,
+        temperature: 0.75
+      };
+      if (useZeroThinking) {
+        generationConfig.thinkingConfig = { thinkingBudget: 0 };
+      }
+
+      return fetch(
+        `https://generativelanguage.googleapis.com/v1beta/${fullModelPath}:generateContent?key=${encodeURIComponent(apiKey)}`,
+        {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          signal,
+          body: JSON.stringify({
+            systemInstruction: {
+              parts: [{ text: systemInstructionText }]
+            },
+            contents: contentsPayload,
+            generationConfig
+          })
+        }
+      );
+    }
+
     async function handleUserSpeech(userText) {
       if (!navigator.onLine) {
         respondOfflineLocal(userText, "オフライン");
         return;
       }
 
-      const apiKey = localStorage.getItem("GEMINI_API_KEY");
+      const apiKey = (localStorage.getItem("GEMINI_API_KEY") || "").trim();
       if (!apiKey) {
         respondOfflineLocal(userText, "APIキー未設定");
         return;
@@ -1473,39 +1567,44 @@ Example output: Ooh, curry sounds yummy! Do you like it sweet or spicy? [EMOTE:E
         { role: "user", parts: [{ text: userText }] }
       ];
 
+      const modelsToTry = await getAvailableGeminiModels(apiKey);
       let lastFailReason = "通信エラー";
 
-      for (let i = 0; i < GEMINI_MODELS.length; i++) {
-        const modelName = GEMINI_MODELS[i];
+      for (let i = 0; i < modelsToTry.length; i++) {
+        const rawModel = modelsToTry[i];
+        const fullModelPath = rawModel.startsWith("models/") ? rawModel : `models/${rawModel}`;
         const controller = new AbortController();
         const timeoutId = setTimeout(() => controller.abort(), 8000);
 
         try {
-          const res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${modelName}:generateContent?key=${encodeURIComponent(apiKey)}`, {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            signal: controller.signal,
-            body: JSON.stringify({
-              systemInstruction: {
-                parts: [{ text: systemInstructionText }]
-              },
-              contents: contentsPayload,
-              generationConfig: {
-                maxOutputTokens: 250,
-                temperature: 0.75,
-                thinkingConfig: {
-                  thinkingBudget: 0
-                }
-              }
-            })
-          });
+          let res = await requestGenerateContent(
+            fullModelPath,
+            apiKey,
+            systemInstructionText,
+            contentsPayload,
+            true,
+            controller.signal
+          );
+
+          // thinkingBudget非対応モデルでHTTP 400が返った場合はthinkingConfigを外して再試行
+          if (res.status === 400) {
+            res = await requestGenerateContent(
+              fullModelPath,
+              apiKey,
+              systemInstructionText,
+              contentsPayload,
+              false,
+              controller.signal
+            );
+          }
+
           clearTimeout(timeoutId);
           const data = await res.json();
 
           if (!res.ok) {
             const errMsg = data.error?.message || ("HTTP " + res.status);
-            lastFailReason = "HTTP " + res.status;
-            if (isRetryableModelError(res.status, errMsg) && i < GEMINI_MODELS.length - 1) {
+            lastFailReason = `HTTP ${res.status}: ${errMsg.slice(0, 32)}`;
+            if (isRetryableModelError(res.status, errMsg) && i < modelsToTry.length - 1) {
               continue;
             }
             respondOfflineLocal(userText, lastFailReason);
@@ -1515,7 +1614,7 @@ Example output: Ooh, curry sounds yummy! Do you like it sweet or spicy? [EMOTE:E
           const rawText = data.candidates?.[0]?.content?.parts?.[0]?.text?.trim();
           if (!rawText) {
             lastFailReason = "空応答";
-            if (i < GEMINI_MODELS.length - 1) {
+            if (i < modelsToTry.length - 1) {
               continue;
             }
             respondOfflineLocal(userText, lastFailReason);
@@ -1548,7 +1647,7 @@ Example output: Ooh, curry sounds yummy! Do you like it sweet or spicy? [EMOTE:E
         } catch (e) {
           clearTimeout(timeoutId);
           lastFailReason = (e.name === "AbortError") ? "Timeout" : "通信エラー";
-          if (i < GEMINI_MODELS.length - 1) {
+          if (i < modelsToTry.length - 1) {
             continue;
           }
           respondOfflineLocal(userText, lastFailReason);
@@ -1568,6 +1667,8 @@ Example output: Ooh, curry sounds yummy! Do you like it sweet or spicy? [EMOTE:E
     function saveSettings() {
       const val = document.getElementById("apiKeyInput").value.trim();
       localStorage.setItem("GEMINI_API_KEY", val);
+      cachedAvailableModels = null;
+      cachedModelsForKey = "";
       closeSettings();
       bubble.textContent = val ? "API Key saved!" : "API Key cleared.";
       setExpression("happy");
