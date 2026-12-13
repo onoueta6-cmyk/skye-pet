@@ -1,11 +1,12 @@
 <!DOCTYPE html>
+<!-- AI Pet Skye - Hybrid HUD v1.1 -->
 <html lang="en">
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
   <meta name="mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
-  <title>AI Pet Skye - Hybrid HUD</title>
+  <title>AI Pet Skye - Hybrid HUD v1.1</title>
   <style>
     * { box-sizing: border-box; user-select: none; -webkit-tap-highlight-color: transparent; }
     html, body {
@@ -453,7 +454,7 @@
   <div class="unhide-zone" onclick="handleFaceTap()" ondblclick="togglePureFace()" title="ダブルタップでUI再表示"></div>
 
   <div class="status-bar">
-    <span class="brand-tag">SKYE // HUD</span>
+    <span class="brand-tag">SKYE // HUD v1.1</span>
     <div class="status-right">
       <span id="bleStatus" class="badge">BLE: OFF</span>
       <button id="langBtn" class="mini" onclick="toggleRecognitionLang()">🌐 日本語</button>
@@ -562,8 +563,7 @@
     // レスポンス最速のモデル（gemini-2.5-flash-lite）を最優先に設定
     const GEMINI_MODELS = [
       "gemini-2.5-flash-lite",
-      "gemini-2.5-flash",
-      "gemini-2.0-flash-lite"
+      "gemini-2.5-flash"
     ];
 
     let recognitionLang = "ja-JP";
@@ -1246,7 +1246,7 @@
       }
       if (!selectedVoice) loadNaturalVoice();
 
-      const maxDuration = Math.max(3800, text.length * 130);
+      const maxDuration = Math.max(4200, text.length * 145);
       speechFallbackTimer = setTimeout(afterSpeech, maxDuration);
 
       const startSpeak = () => {
@@ -1254,7 +1254,7 @@
         if (selectedVoice) utter.voice = selectedVoice;
         utter.lang = "en-US";
         utter.pitch = 1.08;
-        utter.rate = 0.98;
+        utter.rate = 0.90;
         utter.onend = afterSpeech;
         utter.onerror = afterSpeech;
         window.speechSynthesis.speak(utter);
@@ -1404,7 +1404,7 @@
       );
     }
 
-    function respondOfflineLocal(userText) {
+    function respondOfflineLocal(userText, reasonTag = "") {
       const lower = (userText || "").toLowerCase();
       let reply = "";
       let emote = "HAPPY";
@@ -1444,35 +1444,41 @@
       }
 
       speakAndMove(reply, emote, action, true);
+      if (reasonTag) {
+        bubble.textContent = `${reply} (${reasonTag})`;
+      }
     }
 
     async function handleUserSpeech(userText) {
       if (!navigator.onLine) {
-        respondOfflineLocal(userText);
+        respondOfflineLocal(userText, "オフライン");
         return;
       }
 
       const apiKey = localStorage.getItem("GEMINI_API_KEY");
       if (!apiKey) {
-        respondOfflineLocal(userText);
+        respondOfflineLocal(userText, "APIキー未設定");
         return;
       }
 
-      const systemInstructionText = `You are Skye, a cute, energetic puppy robot inspired by PAW Patrol. The child may speak to you in Japanese, English, or a mix of both. Understand what they said, remember the recent conversation context, and ALWAYS reply in 1 or 2 very short, simple, cheerful English sentences (never reply in Japanese).
+      const systemInstructionText = `You are Skye, a cute, energetic puppy robot inspired by PAW Patrol. The user may speak to you in Japanese, English, or a mix of both. Understand what they said, remember the recent conversation context, and ALWAYS reply in 1 or 2 short, cheerful, natural English sentences (never reply in Japanese, and do not use emojis).
+To keep the conversation flowing naturally, first react warmly to what they said, then add a short playful remark or ask one easy, friendly follow-up question.
 At the very end of your reply, append TWO tags:
 1. One emotion tag from: [EMOTE:HAPPY], [EMOTE:LOVE], [EMOTE:EXCITED], [EMOTE:SURPRISED], or [EMOTE:NORMAL]
 2. One physical action tag from: [ACTION:F] (come closer), [ACTION:H] (happy wiggle), [ACTION:L] (turn left), [ACTION:R] (turn right), or [ACTION:NONE]
-Example output: Yay! I love flying high in the sky! [EMOTE:EXCITED] [ACTION:H]`;
+Example output: Ooh, curry sounds yummy! Do you like it sweet or spicy? [EMOTE:EXCITED] [ACTION:H]`;
 
       const contentsPayload = [
         ...chatHistory,
         { role: "user", parts: [{ text: userText }] }
       ];
 
+      let lastFailReason = "通信エラー";
+
       for (let i = 0; i < GEMINI_MODELS.length; i++) {
         const modelName = GEMINI_MODELS[i];
         const controller = new AbortController();
-        const timeoutId = setTimeout(() => controller.abort(), 4500);
+        const timeoutId = setTimeout(() => controller.abort(), 8000);
 
         try {
           const res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${modelName}:generateContent?key=${encodeURIComponent(apiKey)}`, {
@@ -1485,8 +1491,11 @@ Example output: Yay! I love flying high in the sky! [EMOTE:EXCITED] [ACTION:H]`;
               },
               contents: contentsPayload,
               generationConfig: {
-                maxOutputTokens: 70,
-                temperature: 0.7
+                maxOutputTokens: 250,
+                temperature: 0.75,
+                thinkingConfig: {
+                  thinkingBudget: 0
+                }
               }
             })
           });
@@ -1495,22 +1504,31 @@ Example output: Yay! I love flying high in the sky! [EMOTE:EXCITED] [ACTION:H]`;
 
           if (!res.ok) {
             const errMsg = data.error?.message || ("HTTP " + res.status);
+            lastFailReason = "HTTP " + res.status;
             if (isRetryableModelError(res.status, errMsg) && i < GEMINI_MODELS.length - 1) {
               continue;
             }
-            respondOfflineLocal(userText);
+            respondOfflineLocal(userText, lastFailReason);
             return;
           }
 
-          const rawReply = data.candidates?.[0]?.content?.parts?.[0]?.text || "Let's play! [EMOTE:HAPPY] [ACTION:H]";
+          const rawText = data.candidates?.[0]?.content?.parts?.[0]?.text?.trim();
+          if (!rawText) {
+            lastFailReason = "空応答";
+            if (i < GEMINI_MODELS.length - 1) {
+              continue;
+            }
+            respondOfflineLocal(userText, lastFailReason);
+            return;
+          }
 
           chatHistory.push({ role: "user", parts: [{ text: userText }] });
-          chatHistory.push({ role: "model", parts: [{ text: rawReply }] });
+          chatHistory.push({ role: "model", parts: [{ text: rawText }] });
           if (chatHistory.length > MAX_HISTORY_TURNS * 2) {
             chatHistory = chatHistory.slice(-MAX_HISTORY_TURNS * 2);
           }
 
-          let reply = rawReply;
+          let reply = rawText;
           let emote = "HAPPY";
           const emoteMatch = reply.match(/\[EMOTE:(HAPPY|LOVE|EXCITED|SURPRISED|NORMAL)\]/);
           if (emoteMatch) {
@@ -1529,10 +1547,11 @@ Example output: Yay! I love flying high in the sky! [EMOTE:EXCITED] [ACTION:H]`;
           return;
         } catch (e) {
           clearTimeout(timeoutId);
+          lastFailReason = (e.name === "AbortError") ? "Timeout" : "通信エラー";
           if (i < GEMINI_MODELS.length - 1) {
             continue;
           }
-          respondOfflineLocal(userText);
+          respondOfflineLocal(userText, lastFailReason);
           return;
         }
       }
