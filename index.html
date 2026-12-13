@@ -1,12 +1,12 @@
 <!DOCTYPE html>
-<!-- AI Pet Skye - Hybrid HUD v1.5 -->
+<!-- AI Pet Skye - Hybrid HUD v1.6 (Full Autonomy & Personalization Edition) -->
 <html lang="en">
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
   <meta name="mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
-  <title>AI Pet Skye - Hybrid HUD v1.5</title>
+  <title>AI Pet Skye - Hybrid HUD v1.6</title>
   <style>
     * { box-sizing: border-box; user-select: none; -webkit-tap-highlight-color: transparent; }
     html, body {
@@ -48,6 +48,7 @@
       color: #ff4da6;
       text-shadow: 0 0 8px rgba(255, 77, 166, 0.7);
       font-size: 11px;
+      white-space: nowrap;
     }
     .status-right { display: flex; align-items: center; gap: 4px; flex-wrap: wrap; justify-content: flex-end; }
     .badge {
@@ -70,6 +71,11 @@
       border-color: #facc15;
       color: #fef08a;
       box-shadow: 0 0 8px rgba(250, 204, 21, 0.35);
+    }
+    .badge.low-batt {
+      background: rgba(127, 29, 29, 0.85);
+      border-color: #f87171;
+      color: #fecaca;
     }
 
     /* タッチ操作エリア全体 */
@@ -441,7 +447,8 @@
     /* 設定モーダル */
     .modal { display: none; position: fixed; inset: 0; background: rgba(0, 0, 0, 0.88); justify-content: center; align-items: center; padding: 20px; z-index: 100; }
     .modal-content { background: #0f172a; border: 1px solid #38bdf8; color: #f1f5f9; padding: 20px; border-radius: 16px; width: 100%; max-width: 400px; }
-    .modal-content input { width: 100%; padding: 10px; margin: 10px 0 16px; background: #020617; color: #fff; border: 1px solid #334155; border-radius: 8px; font-size: 14px; }
+    .modal-content label { display: block; font-size: 12px; color: #7dd3fc; font-weight: 700; margin-top: 8px; }
+    .modal-content input { width: 100%; padding: 10px; margin: 6px 0 12px; background: #020617; color: #fff; border: 1px solid #334155; border-radius: 8px; font-size: 14px; }
   </style>
 </head>
 <body>
@@ -454,13 +461,15 @@
   <div class="unhide-zone" onclick="handleFaceTap()" ondblclick="togglePureFace()" title="ダブルタップでUI再表示"></div>
 
   <div class="status-bar">
-    <span class="brand-tag">SKYE // HUD v1.5</span>
+    <span class="brand-tag">SKYE // HUD v1.6</span>
     <div class="status-right">
       <span id="bleStatus" class="badge">BLE: OFF</span>
+      <span id="battBadge" class="badge" style="display:none;">🔋 --%</span>
       <button id="langBtn" class="mini" onclick="toggleRecognitionLang()">🌐 日本語</button>
       <button id="contBtn" class="mini active-btn" onclick="toggleContinuous()">🎙️ 連続: ON</button>
       <button id="camBtn" class="mini" onclick="toggleCamera()">👁️ 追尾: OFF</button>
       <button id="bodyTrackBtn" class="mini active-btn" onclick="toggleBodyTrack()">🤖 追尾: 細かめ</button>
+      <button id="patrolBtn" class="mini active-btn" onclick="togglePatrolMode()">🐾 散歩: ON</button>
       <button id="debugBtn" class="mini" onclick="toggleDebug()">📹 確認窓</button>
       <button class="mini" onclick="toggleFullscreen()">⛶ 全画面</button>
       <button class="mini" onclick="togglePureFace()">🙈 顔だけ</button>
@@ -527,15 +536,17 @@
     <button onclick="sendCommand('F')">⬆ 前進</button>
     <button onclick="sendCommand('B')">⬇ 後退</button>
     <button onclick="sendCommand('H')">🎀 フリフリ</button>
-    <button class="stop" onclick="sendCommand('S')">⏹ 停止</button>
+    <button class="stop" onclick="emergencyStop()">⏹ 停止</button>
   </div>
 
   <div id="settingsModal" class="modal">
     <div class="modal-content">
-      <h3 style="margin-top:0;">Gemini API キー設定</h3>
-      <p style="font-size:13px; color:#94a3b8;">Google AI StudioのAPIキーを貼り付けてください。</p>
+      <h3 style="margin-top:0; margin-bottom:6px;">Skye 設定</h3>
+      <label for="nicknameInput">呼んでほしい名前（ニックネーム）</label>
+      <input type="text" id="nicknameInput" placeholder="例: パパ / りんちゃん (空欄でもOK)" />
+      <label for="apiKeyInput">Gemini API キー</label>
       <input type="password" id="apiKeyInput" placeholder="AQ.... / AIzaSy..." />
-      <div style="display:flex; gap:10px; justify-content:flex-end;">
+      <div style="display:flex; gap:10px; justify-content:flex-end; margin-top:6px;">
         <button onclick="closeSettings()">閉じる</button>
         <button class="primary" onclick="saveSettings()">保存</button>
       </div>
@@ -546,8 +557,10 @@
     const SERVICE_UUID = "4fafc201-1fb5-459e-8fcc-c5c9c331914b";
     const CHARACTERISTIC_UUID = "beb5483e-36e1-4688-b7f5-ea07361b26a8";
 
-    // スリープ時間設定（ミリ秒）
-    const DOZE_TIMEOUT_MS = 120000;       // 2分でうたた寝
+    // スリープ・自律行動時間設定（ミリ秒）
+    const DAY_DOZE_MS           = 120000; // 昼間：2分でうたた寝
+    const NIGHT_DOZE_MS         = 90000;  // 夜間(20時〜5時)：1分30秒でうたた寝
+    const PATROL_NO_FACE_MS     = 180000; // 3分間顔未検知でお散歩パトロール開始
     const DEEP_SLEEP_TIMEOUT_MS = 300000; // 5分で完全スリープ
 
     // 追尾・距離制御のしきい値設定
@@ -589,9 +602,22 @@
     let tooCloseSince = 0;
     let lastAutoBackTime = 0;
 
-    // 最後に顔を捉えた座標（0=左端, 0.5=正面, 1=右端）
+    // 最後に顔を捉えた座標・時刻
     let lastDetectedFaceX = 0.5;
-    let lastDetectedFaceTime = 0;
+    let lastDetectedFaceTime = Date.now();
+
+    // 3分顔未検知お散歩・ダンス・かまってアピール状態
+    let patrolModeEnabled = true;
+    let isPatrolling = false;
+    let patrolAbortRequested = false;
+    let lastPatrolTime = 0;
+    let isDancing = false;
+    let lastAttentionGrabTime = 0;
+
+    // スマホバッテリー状態
+    let phoneBatteryLevel = 1.0;
+    let phoneBatteryCharging = true;
+    let batteryWarnedThisSession = false;
 
     let wakeLock = null;
     async function requestWakeLock() {
@@ -656,15 +682,80 @@
     const leftCheek = document.getElementById('leftCheek');
     const rightCheek = document.getElementById('rightCheek');
     const bleStatus = document.getElementById('bleStatus');
+    const battBadge = document.getElementById('battBadge');
     const langBtn = document.getElementById('langBtn');
     const contBtn = document.getElementById('contBtn');
     const camBtn = document.getElementById('camBtn');
     const bodyTrackBtn = document.getElementById('bodyTrackBtn');
+    const patrolBtn = document.getElementById('patrolBtn');
     const debugBtn = document.getElementById('debugBtn');
     const debugBox = document.getElementById('debugBox');
     const debugCanvas = document.getElementById('debugCanvas');
     const debugCtx = debugCanvas.getContext('2d');
     const camVideo = document.getElementById('camVideo');
+
+    /* --- ニックネーム・時間帯・バッテリーヘルパー --- */
+    function getUserNickname() {
+      return (localStorage.getItem("SKYE_NICKNAME") || "").trim();
+    }
+
+    function getDisplayName() {
+      const nick = getUserNickname();
+      return nick ? nick : "friend";
+    }
+
+    function getTimeOfDayPeriod() {
+      const h = new Date().getHours();
+      if (h >= 5 && h < 11) return "morning";
+      if (h >= 20 || h < 5) return "night";
+      return "day";
+    }
+
+    function getCurrentDozeTimeoutMs() {
+      return getTimeOfDayPeriod() === "night" ? NIGHT_DOZE_MS : DAY_DOZE_MS;
+    }
+
+    function getTimeGreeting() {
+      const name = getDisplayName();
+      const period = getTimeOfDayPeriod();
+      if (period === "morning") {
+        return `Good morning, ${name}! Ready to fly high today?`;
+      } else if (period === "night") {
+        return `Good evening, ${name}! Let's have a cozy chat!`;
+      }
+      return `Hi there, ${name}! Want to play with me?`;
+    }
+
+    function isLowBatteryEco() {
+      return !phoneBatteryCharging && phoneBatteryLevel <= 0.20;
+    }
+
+    function updateBatteryUI() {
+      const pct = Math.round(phoneBatteryLevel * 100);
+      battBadge.style.display = "inline-block";
+      if (isLowBatteryEco()) {
+        battBadge.textContent = `🔋 ${pct}% 省エネ`;
+        battBadge.className = "badge low-batt";
+      } else {
+        battBadge.textContent = phoneBatteryCharging ? `⚡ ${pct}%` : `🔋 ${pct}%`;
+        battBadge.className = "badge";
+        batteryWarnedThisSession = false;
+      }
+    }
+
+    if ('getBattery' in navigator) {
+      navigator.getBattery().then((batt) => {
+        const sync = () => {
+          phoneBatteryLevel = batt.level;
+          phoneBatteryCharging = batt.charging;
+          updateBatteryUI();
+        };
+        sync();
+        batt.addEventListener('levelchange', sync);
+        batt.addEventListener('chargingchange', sync);
+      }).catch(() => {});
+    }
+    /* ------------------------------------------------ */
 
     let touchStartX = 0;
     let touchStartY = 0;
@@ -697,16 +788,18 @@
       const now = Date.now();
       if (now - lastPetTime < 2200) return;
       lastPetTime = now;
+      patrolAbortRequested = true;
 
       if (currentState === "sleepy") {
         setExpression("normal");
       }
       resetIdleBehavior();
 
+      const name = getDisplayName();
       const petLines = [
-        "Purr~ I love pets!",
+        `Purr~ I love pets, ${name}!`,
         "Hehe, that tickles! Yay!",
-        "You're the best friend ever!",
+        `You're the best ${name} ever!`,
         "Woof! More pets please!"
       ];
       const line = petLines[Math.floor(Math.random() * petLines.length)];
@@ -749,6 +842,20 @@
         bodyTrackBtn.textContent = "🤖 追尾: 細かめ";
         bodyTrackBtn.classList.add("active-btn");
         bubble.textContent = "Body tracking: Fine micro-turns!";
+      }
+    }
+
+    function togglePatrolMode() {
+      patrolModeEnabled = !patrolModeEnabled;
+      if (patrolModeEnabled) {
+        patrolBtn.textContent = "🐾 散歩: ON";
+        patrolBtn.classList.add("active-btn");
+        bubble.textContent = "3-min auto patrol ON!";
+      } else {
+        patrolAbortRequested = true;
+        patrolBtn.textContent = "🐾 散歩: OFF";
+        patrolBtn.classList.remove("active-btn");
+        bubble.textContent = "Auto patrol OFF.";
       }
     }
 
@@ -850,6 +957,7 @@
 
     function enterDeepSleep() {
       isDeepSleeping = true;
+      patrolAbortRequested = true;
       stopListeningForce();
       clearTimeout(dozeTimer);
       clearTimeout(deepSleepTimer);
@@ -862,7 +970,9 @@
 
     function resetIdleBehavior() {
       isDeepSleeping = false;
-      lastInteractionTime = Date.now();
+      const now = Date.now();
+      lastInteractionTime = now;
+      lastFaceSeenTime = now;
       clearTimeout(dozeTimer);
       clearTimeout(deepSleepTimer);
       requestWakeLock();
@@ -871,21 +981,107 @@
         startCameraHardware();
       }
 
-      // 2分でうたた寝
+      const dozeMs = getCurrentDozeTimeoutMs();
       dozeTimer = setTimeout(() => {
+        if (isPatrolling || isDancing) return;
         stopListeningForce();
         setExpression("sleepy");
         bubble.textContent = cameraWantOn
           ? "Zzz... (Watching for motion!)"
           : "Zzz... (Tap to wake me up!)";
-      }, DOZE_TIMEOUT_MS);
+      }, dozeMs);
 
-      // 5分で完全スリープ
       deepSleepTimer = setTimeout(() => {
-        if (currentState === "sleepy") {
+        if (currentState === "sleepy" && !isPatrolling && !isDancing) {
           enterDeepSleep();
         }
       }, DEEP_SLEEP_TIMEOUT_MS);
+    }
+
+    /* --- 3分顔未検知時の自動お散歩パトロール監視 --- */
+    setInterval(() => {
+      if (!patrolModeEnabled || !bleCharacteristic) return;
+      if (isDeepSleeping || isPatrolling || isDancing || isSpeakingNow) return;
+      if (isLowBatteryEco()) return;
+
+      const now = Date.now();
+      const noFaceElapsed = now - lastFaceSeenTime;
+      const noInteractElapsed = now - lastInteractionTime;
+      const sinceLastPatrol = now - lastPatrolTime;
+
+      if (
+        noFaceElapsed >= PATROL_NO_FACE_MS &&
+        noInteractElapsed >= PATROL_NO_FACE_MS &&
+        sinceLastPatrol >= PATROL_NO_FACE_MS
+      ) {
+        runPatrolSequence();
+      }
+    }, 4000);
+
+    async function runPatrolSequence() {
+      if (isPatrolling || isDancing || !bleCharacteristic) return;
+      isPatrolling = true;
+      patrolAbortRequested = false;
+      lastPatrolTime = Date.now();
+
+      const wasSleepy = (currentState === "sleepy");
+      setExpression("surprised");
+      const name = getDisplayName();
+      bubble.textContent = `Patrol time! Looking around for ${name}...`;
+
+      const waitStep = (ms) => new Promise(r => setTimeout(r, ms));
+
+      try {
+        // 半径30cm以内の安全キョロキョロ散歩（途中で顔やタップがあれば即中止）
+        if (patrolAbortRequested) return;
+        await sendCommand('f');
+        await waitStep(550);
+
+        if (patrolAbortRequested) return;
+        setExpression("normal");
+        eyesStage.style.transform = "translate(-18px, 0px)";
+        await sendCommand('l');
+        await waitStep(500);
+
+        if (patrolAbortRequested) return;
+        await sendCommand('l');
+        await waitStep(650);
+
+        if (patrolAbortRequested) return;
+        eyesStage.style.transform = "translate(18px, 0px)";
+        await sendCommand('r');
+        await waitStep(450);
+
+        if (patrolAbortRequested) return;
+        await sendCommand('r');
+        await waitStep(500);
+
+        if (patrolAbortRequested) return;
+        await sendCommand('r');
+        await waitStep(650);
+
+        if (patrolAbortRequested) return;
+        resetEyePosition();
+        await sendCommand('l');
+        await waitStep(450);
+
+        if (patrolAbortRequested) return;
+        await sendCommand('b');
+        await waitStep(550);
+
+        if (patrolAbortRequested) return;
+        setExpression("happy");
+        await sendCommand('H');
+        await waitStep(700);
+      } finally {
+        isPatrolling = false;
+        resetEyePosition();
+        // 誰にも会わずに散歩が終わった場合は再びうたた寝へ戻す（5分で完全スリープへ）
+        if (!patrolAbortRequested && wasSleepy && !isDeepSleeping) {
+          setExpression("sleepy");
+          bubble.textContent = "Zzz... (No one around yet...)";
+        }
+      }
     }
 
     async function toggleCamera() {
@@ -964,7 +1160,7 @@
       trackLoopTimer = setTimeout(processCameraFrame, interval);
     }
 
-    /* --- 動体検知（気配察知・目線移動・起床用） --- */
+    /* --- 動体検知（気配察知・目線移動・起床・かまってアピール用） --- */
     function detectScreenMotion() {
       motionCtx.drawImage(camVideo, 0, 0, MOTION_W, MOTION_H);
       const imgData = motionCtx.getImageData(0, 0, MOTION_W, MOTION_H).data;
@@ -1050,7 +1246,7 @@
         debugCtx.drawImage(camVideo, -dw, 0, dw, dh);
         debugCtx.restore();
 
-        // 正面OKゾーン（中央 ±23%）のガイド線を薄く描画
+        // 正面OKゾーン（中央 ±23%）のガイド線
         const leftZoneX = (0.5 - CENTER_DEADZONE) * dw;
         const rightZoneX = (0.5 + CENTER_DEADZONE) * dw;
         debugCtx.strokeStyle = "rgba(52, 211, 153, 0.45)";
@@ -1082,6 +1278,8 @@
 
         lastDetectedFaceX = targetRawX;
         lastDetectedFaceTime = Date.now();
+        lastFaceSeenTime = Date.now();
+        if (isPatrolling) patrolAbortRequested = true;
 
         if (cameraWantOn) {
           camBtn.textContent = "👁️ FACE LOCK";
@@ -1125,6 +1323,7 @@
 
       if (detectMode !== "NONE") {
         presenceDetectedNow = true;
+        const now = Date.now();
 
         const ampFactorX = (detectMode === "FACE") ? 1.9 : 1.5;
         const ampFactorY = (detectMode === "FACE") ? 1.8 : 1.4;
@@ -1142,13 +1341,36 @@
           eyesStage.style.transform = `translate(${(normX * 22).toFixed(1)}px, ${(normY * 24).toFixed(1)}px)`;
           mouthRow.style.transform = `translate(${(normX * 11).toFixed(1)}px, ${(normY * 12).toFixed(1)}px)`;
 
-          // 体の自動制御は「顔をはっきり検知しているとき（FACE）」のみ実行（往復防止）
-          if (detectMode === "FACE" && bodyTrackMode !== "off" && bleCharacteristic && !isSpeakingNow) {
-            const now = Date.now();
+          // 「気配はあるのに顔が見えない」ときのかまってアピール（75秒顔未検知＋45秒無操作時）
+          if (
+            detectMode === "MOTION" &&
+            !isSpeakingNow &&
+            !isPatrolling &&
+            !isDancing &&
+            !isLowBatteryEco() &&
+            now - lastFaceSeenTime > 75000 &&
+            now - lastInteractionTime > 45000 &&
+            now - lastAttentionGrabTime > 90000
+          ) {
+            lastAttentionGrabTime = now;
+            const name = getDisplayName();
+            speakAndMove(`Woof? Anybody there? Come play with me, ${name}!`, "EXCITED", "H", false);
+          }
+
+          // 体の自動制御は「顔をはっきり検知しているとき（FACE）」かつ「電池残量OK時」のみ実行
+          if (
+            detectMode === "FACE" &&
+            bodyTrackMode !== "off" &&
+            bleCharacteristic &&
+            !isSpeakingNow &&
+            !isPatrolling &&
+            !isDancing &&
+            !isLowBatteryEco()
+          ) {
             const offset = targetRawX - 0.5;
             const absOffset = Math.abs(offset);
 
-            // 1. 「近すぎる」自動後退判定（顔幅が画面の44%以上が0.8秒続いたら少しバック）
+            // 1. 「近すぎる」自動後退判定
             if (faceWidthRatio >= TOO_CLOSE_FACE_RATIO) {
               if (tooCloseSince === 0) {
                 tooCloseSince = now;
@@ -1165,14 +1387,9 @@
 
             // 2. 左右の向き直り制御（中央 ±23% の正面OKゾーン外に出たときだけ動く）
             if (absOffset > CENTER_DEADZONE && now - lastMotorCmdTime >= 1100) {
-              let turnCmd = null;
-              if (bodyTrackMode === "fine") {
-                // ESP32のマイクロ旋回（'r' / 'l'）を使用
-                turnCmd = offset < 0 ? "r" : "l";
-              } else {
-                // 通常旋回（'R' / 'L'）
-                turnCmd = offset < 0 ? "R" : "L";
-              }
+              const turnCmd = (bodyTrackMode === "fine")
+                ? (offset < 0 ? "r" : "l")
+                : (offset < 0 ? "R" : "L");
 
               const holdMs = 550;
               const cooldownMs = (bodyTrackMode === "fine") ? 1700 : 2200;
@@ -1198,17 +1415,21 @@
         if (currentState === "sleepy") {
           setExpression("normal");
           resetIdleBehavior();
-          const now = Date.now();
           if (now - lastGreetTime > 15000) {
             lastGreetTime = now;
-            if (detectMode === "FACE") {
-              speakAndMove("Hi there! Want to play with me?", "HAPPY", "H", false);
+            if (isLowBatteryEco() && !batteryWarnedThisSession) {
+              batteryWarnedThisSession = true;
+              speakAndMove("Yawn~ I'm getting a little hungry for power! Please charge my screen soon!", "SURPRISED", "NONE", false);
+            } else if (detectMode === "FACE") {
+              speakAndMove(getTimeGreeting(), "HAPPY", "H", false);
             } else {
-              speakAndMove("Oh! I see you moving! Hi there!", "SURPRISED", "H", false);
+              const name = getDisplayName();
+              speakAndMove(`Oh! I see you moving, ${name}! Hi there!`, "SURPRISED", "H", false);
             }
           } else {
+            const name = getDisplayName();
             bubble.textContent = (detectMode === "FACE")
-              ? "I see you! Tap visor to talk!"
+              ? `I see you, ${name}! Tap visor to talk!`
               : "I noticed movement! Tap visor to talk!";
           }
         }
@@ -1226,13 +1447,13 @@
     }
 
     setInterval(() => {
-      if (currentState === "normal" && !presenceDetectedNow) {
+      if (currentState === "normal" && !presenceDetectedNow && !isPatrolling) {
         const rx = (Math.random() - 0.5) * 22;
         const ry = (Math.random() - 0.5) * 16;
         eyesStage.style.transform = `translate(${rx.toFixed(1)}px, ${ry.toFixed(1)}px)`;
         mouthRow.style.transform = `translate(${(rx * 0.45).toFixed(1)}px, ${(ry * 0.45).toFixed(1)}px)`;
         setTimeout(() => {
-          if (currentState === "normal" && !presenceDetectedNow) {
+          if (currentState === "normal" && !presenceDetectedNow && !isPatrolling) {
             resetEyePosition();
           }
         }, 1200);
@@ -1286,6 +1507,7 @@
     }
 
     function handleFaceTap() {
+      patrolAbortRequested = true;
       if (currentState === "sleepy") {
         setExpression("normal");
       }
@@ -1321,7 +1543,8 @@
         bleDevice.addEventListener('gattserverdisconnected', onBLEDisconnected);
 
         await connectGattWithRetry(bleDevice, 3);
-        speakAndMove("Yay! I'm ready to play!", "EXCITED", "H", true);
+        const name = getDisplayName();
+        speakAndMove(`Yay! I'm ready to play, ${name}!`, "EXCITED", "H", true);
       } catch (err) {
         bleDevice = null;
         bleStatus.textContent = "BLE: OFF";
@@ -1350,6 +1573,7 @@
 
     async function onBLEDisconnected() {
       bleCharacteristic = null;
+      patrolAbortRequested = true;
       if (manualDisconnect || !bleDevice || isReconnecting) {
         bleStatus.textContent = "BLE: OFF";
         bleStatus.className = "badge";
@@ -1389,6 +1613,12 @@
       return bleWriteChain;
     }
 
+    function emergencyStop() {
+      patrolAbortRequested = true;
+      isDancing = false;
+      sendCommand('S');
+    }
+
     // 「こっち来て」時：人の方向へマイクロ旋回で向き直ってからトコトコ2歩前進
     async function comeCloserSequence() {
       if (!bleCharacteristic) return;
@@ -1414,6 +1644,32 @@
       await new Promise(r => setTimeout(r, 540));
       await sendCommand('b');
     }
+
+    // 「ダンスして！」時：ターン・フリフリ・ステップを組み合わせたオリジナルダンス
+    async function runDanceSequence() {
+      if (!bleCharacteristic || isDancing) return;
+      isDancing = true;
+      const wait = (ms) => new Promise(r => setTimeout(r, ms));
+      try {
+        await sendCommand('l');
+        await wait(380);
+        await sendCommand('r');
+        await wait(380);
+        await sendCommand('r');
+        await wait(380);
+        await sendCommand('l');
+        await wait(380);
+        await sendCommand('H');
+        await wait(650);
+        await sendCommand('f');
+        await wait(520);
+        await sendCommand('b');
+        await wait(520);
+        await sendCommand('H');
+      } finally {
+        isDancing = false;
+      }
+    }
     /* ============================================================ */
 
     function speakAndMove(text, emote, actionCmd, resumeAfter = true) {
@@ -1430,6 +1686,8 @@
         comeCloserSequence();
       } else if (actionCmd === "B") {
         stepBackwardSequence();
+      } else if (actionCmd === "D") {
+        runDanceSequence();
       } else if (actionCmd && actionCmd !== "NONE") {
         sendCommand(actionCmd);
       }
@@ -1505,6 +1763,7 @@
 
     function startListening(isManualTap = false) {
       if (isSpeakingNow) return;
+      patrolAbortRequested = true;
       if (isManualTap) {
         sessionActive = true;
         resetIdleBehavior();
@@ -1549,7 +1808,8 @@
           stopListeningForce();
           clearTimeout(dozeTimer);
           clearTimeout(deepSleepTimer);
-          speakAndMove("Bye-bye! Good night!", "HAPPY", "H", false);
+          const name = getDisplayName();
+          speakAndMove(`Bye-bye, ${name}! Good night!`, "HAPPY", "H", false);
           setTimeout(() => {
             enterDeepSleep();
           }, 2800);
@@ -1591,7 +1851,7 @@
 
     function handleListenIdleEnd() {
       if (isSpeakingNow) return;
-      if (continuousMode && sessionActive && (Date.now() - lastInteractionTime < DOZE_TIMEOUT_MS)) {
+      if (continuousMode && sessionActive && (Date.now() - lastInteractionTime < getCurrentDozeTimeoutMs())) {
         restartListenTimer = setTimeout(() => {
           if (continuousMode && sessionActive && !isSpeakingNow && currentState !== "sleepy") {
             startListening(false);
@@ -1623,12 +1883,27 @@
 
     function respondOfflineLocal(userText, reasonTag = "") {
       const lower = (userText || "").toLowerCase();
+      const name = getDisplayName();
       let reply = "";
       let emote = "HAPPY";
       let action = "H";
 
-      if (lower.includes("すき") || lower.includes("好き") || lower.includes("かわいい") || lower.includes("可愛い") || lower.includes("love") || lower.includes("cute")) {
-        reply = "Aww, thank you! I love you too!";
+      if (lower.includes("クイズ") || lower.includes("quiz") || lower.includes("ゲーム")) {
+        const quizzes = [
+          "Quiz time! What yellow fruit do monkeys love to eat?",
+          "Quiz time! What animal says meow and loves milk?",
+          "Quiz time! What color is the sky on a sunny day?",
+          "Quiz time! How many legs does a cute puppy have?"
+        ];
+        reply = quizzes[Math.floor(Math.random() * quizzes.length)];
+        emote = "EXCITED";
+        action = "H";
+      } else if (lower.includes("ダンス") || lower.includes("踊って") || lower.includes("おどって") || lower.includes("dance")) {
+        reply = `Watch my flying puppy dance, ${name}! Wheee!`;
+        emote = "EXCITED";
+        action = "D";
+      } else if (lower.includes("すき") || lower.includes("好き") || lower.includes("かわいい") || lower.includes("可愛い") || lower.includes("love") || lower.includes("cute")) {
+        reply = `Aww, thank you, ${name}! I love you too!`;
         emote = "LOVE";
         action = "H";
       } else if (lower.includes("下がって") || lower.includes("さがって") || lower.includes("バック") || lower.includes("近い") || lower.includes("ちかい") || lower.includes("back")) {
@@ -1636,10 +1911,10 @@
         emote = "HAPPY";
         action = "B";
       } else if (lower.includes("おいで") || lower.includes("こっち") || lower.includes("come") || lower.includes("here")) {
-        reply = "Yay! Coming right over to you!";
+        reply = `Yay! Coming right over to you, ${name}!`;
         emote = "HAPPY";
         action = "F";
-      } else if (lower.includes("まわって") || lower.includes("回って") || lower.includes("ダンス") || lower.includes("dance") || lower.includes("spin")) {
+      } else if (lower.includes("まわって") || lower.includes("回って") || lower.includes("spin")) {
         reply = "Wheee! Watch me spin around!";
         emote = "EXCITED";
         action = Math.random() < 0.5 ? "L" : "R";
@@ -1648,14 +1923,14 @@
         emote = "EXCITED";
         action = "H";
       } else if (lower.includes("おはよう") || lower.includes("こんにちは") || lower.includes("ハロー") || lower.includes("hello") || lower.includes("hi")) {
-        reply = "Hi there! Ready to fly high today?";
+        reply = getTimeGreeting();
         emote = "HAPPY";
         action = "H";
       } else {
         const fallbackPool = [
-          { text: "Woof! Let's play together!", emote: "HAPPY", action: "H" },
+          { text: `Woof! Let's play together, ${name}!`, emote: "HAPPY", action: "H" },
           { text: "Yay! This pup's gotta fly!", emote: "EXCITED", action: "H" },
-          { text: "Hehe, you're my best buddy!", emote: "LOVE", action: "NONE" },
+          { text: `Hehe, you're my best buddy, ${name}!`, emote: "LOVE", action: "NONE" },
           { text: "Ooh, tell me more! Woof!", emote: "SURPRISED", action: "F" }
         ];
         const pick = fallbackPool[Math.floor(Math.random() * fallbackPool.length)];
@@ -1778,11 +2053,21 @@
         return;
       }
 
-      const systemInstructionText = `You are Skye, a cute, energetic puppy robot inspired by PAW Patrol. The user may speak to you in Japanese, English, or a mix of both. Understand what they said, remember the recent conversation context, and ALWAYS reply in 1 or 2 short, cheerful, natural English sentences (never reply in Japanese, and do not use emojis).
-To keep the conversation flowing naturally, first react warmly to what they said, then add a short playful remark or ask one easy, friendly follow-up question.
+      const safeNickname = getUserNickname().replace(/[\[\]\r\n]/g, "").slice(0, 24);
+      const namePrompt = safeNickname
+        ? `The user's nickname is "${safeNickname}". Occasionally call them "${safeNickname}" warmly.`
+        : "";
+      const timePeriod = getTimeOfDayPeriod();
+      const timePrompt = timePeriod === "night"
+        ? "It is currently nighttime, so keep a warm, cozy, slightly sleepy tone."
+        : (timePeriod === "morning" ? "It is currently morning, so be extra bright and energetic." : "");
+
+      const systemInstructionText = `You are Skye, a cute, energetic puppy robot inspired by PAW Patrol. The user may speak to you in Japanese, English, or a mix of both. Understand what they said, remember the recent conversation context, and ALWAYS reply in 1 or 2 short, cheerful, natural English sentences (never reply in Japanese, and do not use emojis). ${namePrompt} ${timePrompt}
+If the user asks for a quiz or game ("クイズ", "quiz", "game"), ask one easy, fun English trivia question (about animals, colors, fruits, or everyday things). When they answer a quiz correctly, celebrate enthusiastically with [EMOTE:EXCITED] and [ACTION:H]!
+Otherwise, react warmly to what they said and add a short playful remark or ask one easy follow-up question.
 At the very end of your reply, append TWO tags:
 1. One emotion tag from: [EMOTE:HAPPY], [EMOTE:LOVE], [EMOTE:EXCITED], [EMOTE:SURPRISED], or [EMOTE:NORMAL]
-2. One physical action tag from: [ACTION:F] (come closer), [ACTION:B] (step backward when asked to back up or move back), [ACTION:H] (happy wiggle), [ACTION:L] (turn left), [ACTION:R] (turn right), or [ACTION:NONE]
+2. One physical action tag from: [ACTION:F] (come closer), [ACTION:B] (step backward), [ACTION:D] (do a fun dance when asked to dance), [ACTION:H] (happy wiggle), [ACTION:L] (turn left), [ACTION:R] (turn right), or [ACTION:NONE]
 Example output: Ooh, curry sounds yummy! Do you like it sweet or spicy? [EMOTE:EXCITED] [ACTION:H]`;
 
       const contentsPayload = [
@@ -1858,7 +2143,7 @@ Example output: Ooh, curry sounds yummy! Do you like it sweet or spicy? [EMOTE:E
           }
 
           let action = "NONE";
-          const actionMatch = reply.match(/\[ACTION:(F|B|H|L|R|NONE)\]/);
+          const actionMatch = reply.match(/\[ACTION:(F|B|D|H|L|R|NONE)\]/);
           if (actionMatch) {
             action = actionMatch[1];
             reply = reply.replace(actionMatch[0], "");
@@ -1880,6 +2165,7 @@ Example output: Ooh, curry sounds yummy! Do you like it sweet or spicy? [EMOTE:E
 
     function openSettings() {
       stopListeningForce();
+      document.getElementById("nicknameInput").value = localStorage.getItem("SKYE_NICKNAME") || "";
       document.getElementById("apiKeyInput").value = localStorage.getItem("GEMINI_API_KEY") || "";
       document.getElementById("settingsModal").style.display = "flex";
     }
@@ -1887,16 +2173,21 @@ Example output: Ooh, curry sounds yummy! Do you like it sweet or spicy? [EMOTE:E
       document.getElementById("settingsModal").style.display = "none";
     }
     function saveSettings() {
-      const val = document.getElementById("apiKeyInput").value.trim();
-      localStorage.setItem("GEMINI_API_KEY", val);
+      const nickVal = document.getElementById("nicknameInput").value.trim();
+      const keyVal = document.getElementById("apiKeyInput").value.trim();
+      localStorage.setItem("SKYE_NICKNAME", nickVal);
+      localStorage.setItem("GEMINI_API_KEY", keyVal);
       cachedAvailableModels = null;
       cachedModelsForKey = "";
       closeSettings();
-      bubble.textContent = val ? "API Key saved!" : "API Key cleared.";
+      const name = getDisplayName();
+      bubble.textContent = nickVal ? `Saved! Hi, ${name}!` : (keyVal ? "Settings saved!" : "API Key cleared.");
       setExpression("happy");
       setTimeout(() => setExpression("normal"), 2000);
     }
 
+    // 起動時の初期メッセージに時間帯・ニックネームを反映
+    bubble.textContent = `${getTimeGreeting()} (Tap visor)`;
     resetIdleBehavior();
   </script>
 </body>
