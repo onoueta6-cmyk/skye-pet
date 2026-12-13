@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="ja">
+<html lang="en">
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
@@ -47,7 +47,6 @@
       color: #ff4da6;
       text-shadow: 0 0 8px rgba(255, 77, 166, 0.7);
       font-size: 11px;
-      white-space: nowrap;
     }
     .status-right { display: flex; align-items: center; gap: 4px; flex-wrap: wrap; justify-content: flex-end; }
     .badge {
@@ -85,7 +84,7 @@
       overflow: hidden;
     }
 
-    /* 画像(9:16)と目・口の座標を完全一致させるステージ */
+    /* 画像(9:16)と目・口の座標を完全一致させるステージ（やや上寄りに配置） */
     .hybrid-stage {
       position: relative;
       width: min(100vw, 56.25vh);
@@ -110,7 +109,7 @@
       filter: brightness(1.12) drop-shadow(0 0 18px rgba(255, 77, 166, 0.35));
     }
 
-    /* 拡大版バイザー内の目・口オーバーレイ */
+    /* 拡大版バイザー内の目・口オーバーレイ（黒丸バイザー中央に座標ロック） */
     .visor-overlay {
       position: absolute;
       left: 50%;
@@ -389,16 +388,6 @@
       color: #7dd3fc;
       background: rgba(12, 74, 110, 0.5);
     }
-    button.mode-jp-btn {
-      border-color: rgba(52, 211, 153, 0.75);
-      color: #6ee7b7;
-      background: rgba(6, 78, 59, 0.5);
-    }
-    button.mode-en-btn {
-      border-color: rgba(250, 204, 21, 0.75);
-      color: #fef08a;
-      background: rgba(113, 63, 18, 0.5);
-    }
     button.searching-btn {
       border-color: #facc15;
       color: #fef08a;
@@ -467,7 +456,7 @@
     <span class="brand-tag">SKYE // HUD</span>
     <div class="status-right">
       <span id="bleStatus" class="badge">BLE: OFF</span>
-      <button id="modeBtn" class="mini primary" onclick="cycleChatMode()">💬 通常会話</button>
+      <button id="langBtn" class="mini" onclick="toggleRecognitionLang()">🌐 日本語</button>
       <button id="contBtn" class="mini active-btn" onclick="toggleContinuous()">🎙️ 連続: ON</button>
       <button id="camBtn" class="mini" onclick="toggleCamera()">👁️ 顔追尾: OFF</button>
       <button id="bodyTrackBtn" class="mini active-btn" onclick="toggleBodyTrack()">🤖 体追尾: ON</button>
@@ -478,7 +467,7 @@
     </div>
   </div>
 
-  <div id="faceArea" class="face-area" onclick="handleFaceTap()" ondblclick="togglePureFace()">
+  <div id="faceArea" class="face-area">
     <div id="hybridStage" class="hybrid-stage">
       <!-- 土台となる高精細ロボット＆HUD画像 -->
       <img
@@ -534,9 +523,7 @@
   <div class="controls">
     <button onclick="connectBLE()">🔗 BT接続</button>
     <button class="primary" onclick="startListening(true)">🎤 話す</button>
-    <button onclick="sendCommand('L')">⬅ 左</button>
     <button onclick="sendCommand('F')">⬆ 前進</button>
-    <button onclick="sendCommand('R')">➡ 右</button>
     <button onclick="sendCommand('H')">🎀 フリフリ</button>
     <button class="stop" onclick="sendCommand('S')">⏹ 停止</button>
   </div>
@@ -579,50 +566,7 @@
       "gemini-2.0-flash-lite"
     ];
 
-    // 会話モード設定（通常会話 / 日本語モード / 英会話練習）
-    const CHAT_MODES = {
-      normal: {
-        btnText: "💬 通常会話",
-        btnClass: "mini primary",
-        lang: "ja-JP",
-        greet: "こんにちは！スカイだよ、お話しよう！",
-        systemPrompt: [
-          "あなたはAIペットロボットの「スカイ」です。元気で優しく、少し甘えん坊な相棒として1〜2文の短い日本語で話してください。",
-          "音声読み上げするため、顔文字や記号は使わないでください。",
-          "返答の先頭に必ず [EMOTION:normal|happy|love|excited|surprised] と、必要なら動き [CMD:NONE|H|F] を付けてください。",
-          "例: [EMOTION:happy][CMD:H]わーい！いつでも出動できるよ！"
-        ].join("\n")
-      },
-      japanese: {
-        btnText: "🇯🇵 日本語",
-        btnClass: "mini mode-jp-btn",
-        lang: "ja-JP",
-        greet: "日本語モードだよ。なんでも聞いてね！",
-        systemPrompt: [
-          "あなたはAIペットロボットの「スカイ」です。質問や雑談に対して、分かりやすく丁寧で自然な日本語で2文以内で簡潔に受け答えしてください。",
-          "音声読み上げするため、記号や絵文字は使わないでください。",
-          "返答の先頭に必ず [EMOTION:normal|happy|love|excited|surprised] と [CMD:NONE|H|F] を付けてください。",
-          "例: [EMOTION:normal][CMD:NONE]それはとても良いアイデアだね。"
-        ].join("\n")
-      },
-      english: {
-        btnText: "🇺🇸 英会話",
-        btnClass: "mini mode-en-btn",
-        lang: "en-US",
-        greet: "Hi! Let's practice English together! How are you today?",
-        systemPrompt: [
-          "You are Skye, a friendly AI pet robot helping the user practice English conversation.",
-          "Reply in simple, natural English (1-2 short sentences). If the user's English is awkward, gently rephrase it naturally, then ask one easy follow-up question.",
-          "Do not use emojis or symbols because your reply is read aloud.",
-          "Always start your reply with [EMOTION:normal|happy|love|excited|surprised] and [CMD:NONE|H|F].",
-          "Example: [EMOTION:happy][CMD:H]That sounds wonderful! What did you do next?"
-        ].join("\n")
-      }
-    };
-
-    const MODE_ORDER = ["normal", "japanese", "english"];
-    let chatMode = "normal";
-    let recognitionLang = CHAT_MODES.normal.lang;
+    let recognitionLang = "ja-JP";
 
     let bodyTrackEnabled = true;
     let offCenterSide = null;
@@ -682,7 +626,7 @@
     const leftCheek = document.getElementById('leftCheek');
     const rightCheek = document.getElementById('rightCheek');
     const bleStatus = document.getElementById('bleStatus');
-    const modeBtn = document.getElementById('modeBtn');
+    const langBtn = document.getElementById('langBtn');
     const contBtn = document.getElementById('contBtn');
     const camBtn = document.getElementById('camBtn');
     const bodyTrackBtn = document.getElementById('bodyTrackBtn');
@@ -692,638 +636,926 @@
     const debugCtx = debugCanvas.getContext('2d');
     const camVideo = document.getElementById('camVideo');
 
-    /* --- 表情・スリープ管理 --- */
-    function setFaceState(state) {
-      currentState = state;
-      const classes = [
-        'state-listening', 'state-thinking', 'state-happy',
-        'state-love', 'state-excited', 'state-surprised', 'state-sleepy'
+    let touchStartX = 0;
+    let touchStartY = 0;
+    let petTriggered = false;
+    let lastPetTime = 0;
+
+    faceArea.addEventListener('pointerdown', (e) => {
+      touchStartX = e.clientX;
+      touchStartY = e.clientY;
+      petTriggered = false;
+    });
+
+    faceArea.addEventListener('pointermove', (e) => {
+      if (petTriggered) return;
+      const dx = Math.abs(e.clientX - touchStartX);
+      const dy = Math.abs(e.clientY - touchStartY);
+      if (dx > 44 && dx > dy * 1.3) {
+        petTriggered = true;
+        triggerPetting();
+      }
+    });
+
+    faceArea.addEventListener('pointerup', () => {
+      if (!petTriggered) {
+        handleFaceTap();
+      }
+    });
+
+    function triggerPetting() {
+      const now = Date.now();
+      if (now - lastPetTime < 2200) return;
+      lastPetTime = now;
+
+      if (currentState === "sleepy") {
+        setExpression("normal");
+      }
+      resetIdleBehavior();
+
+      const petLines = [
+        "Purr~ I love pets!",
+        "Hehe, that tickles! Yay!",
+        "You're the best friend ever!",
+        "Woof! More pets please!"
       ];
-      hybridStage.classList.remove(...classes, 'glow');
-      eyesStage.classList.remove('bounce');
-      leftCheek.classList.remove('bright');
-      rightCheek.classList.remove('bright');
+      const line = petLines[Math.floor(Math.random() * petLines.length)];
+      if (continuousMode) sessionActive = true;
+      speakAndMove(line, "LOVE", "H", continuousMode);
+    }
 
-      if (state !== 'normal' && state !== 'sleepy') {
-        hybridStage.classList.add('state-' + state);
-      } else if (state === 'sleepy') {
-        hybridStage.classList.add('state-sleepy');
-      }
-
-      if (state === 'happy' || state === 'love' || state === 'excited') {
-        hybridStage.classList.add('glow');
-        eyesStage.classList.add('bounce');
-        leftCheek.classList.add('bright');
-        rightCheek.classList.add('bright');
-        cuteMouth.textContent = '▽';
-      } else if (state === 'surprised') {
-        cuteMouth.textContent = 'o';
-      } else if (state === 'thinking') {
-        cuteMouth.textContent = 'ー';
-      } else if (state === 'sleepy') {
-        cuteMouth.textContent = 'zZ';
+    function toggleRecognitionLang() {
+      if (recognitionLang === "ja-JP") {
+        recognitionLang = "en-US";
+        langBtn.textContent = "🇺🇸 English";
+        langBtn.classList.add("active-btn");
+        bubble.textContent = "Mic language: English!";
       } else {
-        cuteMouth.textContent = 'ω';
+        recognitionLang = "ja-JP";
+        langBtn.textContent = "🌐 日本語";
+        langBtn.classList.remove("active-btn");
+        bubble.textContent = "マイク言語: 日本語";
+      }
+      if (activeRecognition && !isSpeakingNow) {
+        startListening(false);
       }
     }
 
-    function resetIdleTimers() {
-      lastInteractionTime = Date.now();
-      if (isDeepSleeping) {
-        isDeepSleeping = false;
-        requestWakeLock();
-      }
-      clearTimeout(dozeTimer);
-      clearTimeout(deepSleepTimer);
-
-      // 45秒無操作でうたたね表情
-      dozeTimer = setTimeout(() => {
-        if (!isSpeakingNow && !activeRecognition) {
-          setFaceState('sleepy');
-          bubble.textContent = 'すやすや…（タップで起きるよ）';
-        }
-      }, 45000);
-
-      // 3分無操作でディープスリープ
-      deepSleepTimer = setTimeout(() => {
-        if (!isSpeakingNow && !activeRecognition) {
-          isDeepSleeping = true;
-          sessionActive = false;
-          setFaceState('sleepy');
-          releaseWakeLock();
-        }
-      }, 180000);
-    }
-
-    /* --- 会話モード切替（通常 / 日本語 / 英会話） --- */
-    function cycleChatMode() {
-      const nextIdx = (MODE_ORDER.indexOf(chatMode) + 1) % MODE_ORDER.length;
-      chatMode = MODE_ORDER[nextIdx];
-      const cfg = CHAT_MODES[chatMode];
-
-      recognitionLang = cfg.lang;
-      modeBtn.textContent = cfg.btnText;
-      modeBtn.className = cfg.btnClass;
-      chatHistory = []; // モード切替時は文脈をリセット
-      selectPreferredVoice();
-
-      if (activeRecognition) {
-        try { activeRecognition.abort(); } catch (e) {}
-        activeRecognition = null;
-      }
-
-      resetIdleTimers();
-      setFaceState('happy');
-      bubble.textContent = cfg.greet;
-      speakResponse(cfg.greet);
-    }
-
-    /* --- 音声合成（TTS） --- */
-    function selectPreferredVoice() {
-      if (!('speechSynthesis' in window)) return;
-      const voices = window.speechSynthesis.getVoices();
-      if (!voices.length) return;
-
-      if (recognitionLang === 'en-US') {
-        selectedVoice =
-          voices.find(v => v.lang.startsWith('en') && /Female|Google US English|Samantha|Zira/i.test(v.name)) ||
-          voices.find(v => v.lang.startsWith('en')) ||
-          null;
+    function toggleBodyTrack() {
+      bodyTrackEnabled = !bodyTrackEnabled;
+      offCenterSide = null;
+      if (bodyTrackEnabled) {
+        bodyTrackBtn.textContent = "🤖 体追尾: ON";
+        bodyTrackBtn.classList.add("active-btn");
+        bubble.textContent = "Body tracking ON!";
       } else {
-        selectedVoice =
-          voices.find(v => v.lang.startsWith('ja') && /Google|Nanami|Haruka|Kyoko/i.test(v.name)) ||
-          voices.find(v => v.lang.startsWith('ja')) ||
-          null;
+        bodyTrackBtn.textContent = "🤖 体追尾: OFF";
+        bodyTrackBtn.classList.remove("active-btn");
+        bubble.textContent = "Body tracking OFF (Eyes only).";
       }
     }
-    if ('speechSynthesis' in window) {
-      window.speechSynthesis.onvoiceschanged = selectPreferredVoice;
-      selectPreferredVoice();
-    }
 
-    function speakResponse(text) {
-      if (!text) return;
-      if (!('speechSynthesis' in window)) {
-        if (continuousMode && sessionActive) scheduleNextListen(500);
-        return;
-      }
-
-      window.speechSynthesis.cancel();
-      clearTimeout(speechFallbackTimer);
-
-      const utter = new SpeechSynthesisUtterance(text);
-      utter.lang = recognitionLang;
-      if (!selectedVoice) selectPreferredVoice();
-      if (selectedVoice) utter.voice = selectedVoice;
-      utter.pitch = recognitionLang === 'en-US' ? 1.15 : 1.25;
-      utter.rate = recognitionLang === 'en-US' ? 0.96 : 1.05;
-
-      const finishSpeech = () => {
-        clearTimeout(speechFallbackTimer);
-        isSpeakingNow = false;
-        cuteMouth.classList.remove('talking');
-        waveOverlay.classList.remove('active');
-        setTimeout(() => {
-          if (!isSpeakingNow && !activeRecognition) setFaceState('normal');
-        }, 600);
-
-        if (continuousMode && sessionActive) {
-          scheduleNextListen(450);
-        }
-      };
-
-      utter.onstart = () => {
-        isSpeakingNow = true;
-        cuteMouth.classList.add('talking');
-        waveOverlay.classList.add('active');
-      };
-      utter.onend = finishSpeech;
-      utter.onerror = finishSpeech;
-
-      // ブラウザのonend不発対策の安全タイマー
-      const estMs = Math.max(2500, text.length * 160 + 1500);
-      speechFallbackTimer = setTimeout(finishSpeech, estMs);
-
-      window.speechSynthesis.speak(utter);
-    }
-
-    /* --- 音声認識（STT） --- */
-    function scheduleNextListen(delayMs = 400) {
-      clearTimeout(restartListenTimer);
-      restartListenTimer = setTimeout(() => {
-        if (continuousMode && sessionActive && !isSpeakingNow && !activeRecognition) {
-          startListening(false);
-        }
-      }, delayMs);
-    }
-
-    function startListening(userInitiated = true) {
-      const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
-      if (!SpeechRecognition) {
-        bubble.textContent = 'このブラウザは音声認識に未対応です';
-        return;
-      }
-
-      resetIdleTimers();
-      requestWakeLock();
-      if (userInitiated) sessionActive = true;
-
-      if (isSpeakingNow) {
-        window.speechSynthesis.cancel();
-        isSpeakingNow = false;
-        cuteMouth.classList.remove('talking');
-        waveOverlay.classList.remove('active');
-      }
-
-      if (activeRecognition) {
-        try { activeRecognition.abort(); } catch (e) {}
-        activeRecognition = null;
-      }
-
-      const rec = new SpeechRecognition();
-      rec.lang = recognitionLang;
-      rec.interimResults = false;
-      rec.maxAlternatives = 1;
-      activeRecognition = rec;
-
-      setFaceState('listening');
-      bubble.textContent = recognitionLang === 'en-US' ? 'Listening (English)...' : 'きいてるよ…';
-
-      clearTimeout(listenTimeout);
-      listenTimeout = setTimeout(() => {
-        try { rec.stop(); } catch (e) {}
-      }, 9000);
-
-      rec.onresult = async (event) => {
-        clearTimeout(listenTimeout);
-        const transcript = event.results[0][0].transcript.trim();
-        activeRecognition = null;
-        if (!transcript) {
-          if (continuousMode && sessionActive) scheduleNextListen(400);
-          return;
-        }
-        resetIdleTimers();
-        bubble.textContent = '「' + transcript + '」';
-        await askGeminiAndReact(transcript);
-      };
-
-      rec.onerror = (event) => {
-        clearTimeout(listenTimeout);
-        activeRecognition = null;
-        if (event.error === 'not-allowed') {
-          sessionActive = false;
-          setFaceState('normal');
-          bubble.textContent = 'マイクの許可をオンにしてね';
-          return;
-        }
-        setFaceState('normal');
-        if (continuousMode && sessionActive && event.error !== 'aborted') {
-          scheduleNextListen(700);
-        }
-      };
-
-      rec.onend = () => {
-        clearTimeout(listenTimeout);
-        if (activeRecognition === rec) {
-          activeRecognition = null;
-          if (!isSpeakingNow && currentState === 'listening') {
-            setFaceState('normal');
-            if (continuousMode && sessionActive) {
-              scheduleNextListen(600);
-            }
-          }
-        }
-      };
-
+    async function ensureMediaPipeReady() {
+      if (mpFaceDetector) return true;
+      if (mpLoading) return false;
+      mpLoading = true;
+      camBtn.textContent = "⏳ AI読込中...";
       try {
-        rec.start();
-      } catch (e) {
-        activeRecognition = null;
+        const visionMod = await import("https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14/vision_bundle.mjs");
+        const { FilesetResolver, FaceDetector } = visionMod;
+        const vision = await FilesetResolver.forVisionTasks(
+          "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14/wasm"
+        );
+        mpFaceDetector = await FaceDetector.createFromOptions(vision, {
+          baseOptions: {
+            modelAssetPath: "https://storage.googleapis.com/mediapipe-models/face_detector/blaze_face_short_range/float16/1/blaze_face_short_range.tflite",
+            delegate: "GPU"
+          },
+          runningMode: "VIDEO",
+          minDetectionConfidence: 0.5
+        });
+        mpLoading = false;
+        return true;
+      } catch (err) {
+        mpLoading = false;
+        bubble.textContent = "Face AI load error: " + err.message;
+        return false;
       }
     }
 
     function toggleContinuous() {
       continuousMode = !continuousMode;
-      contBtn.textContent = continuousMode ? '🎙️ 連続: ON' : '🎙️ 連続: OFF';
-      contBtn.classList.toggle('active-btn', continuousMode);
-      if (!continuousMode) {
-        sessionActive = false;
-        clearTimeout(restartListenTimer);
-      }
-    }
-
-    /* --- Gemini API 連携 --- */
-    async function askGeminiAndReact(userText) {
-      const apiKey = (localStorage.getItem('skye_gemini_api_key') || '').trim();
-      if (!apiKey) {
-        setFaceState('surprised');
-        const msg = '右上の「設定」からGemini APIキーを入れてね！';
-        bubble.textContent = msg;
-        speakResponse(msg);
-        return;
-      }
-
-      setFaceState('thinking');
-      const cfg = CHAT_MODES[chatMode];
-
-      const contents = [
-        ...chatHistory.slice(-MAX_HISTORY_TURNS * 2),
-        { role: 'user', parts: [{ text: userText }] }
-      ];
-
-      const payload = {
-        systemInstruction: {
-          parts: [{ text: cfg.systemPrompt }]
-        },
-        contents
-      };
-
-      let rawReply = '';
-      for (const model of GEMINI_MODELS) {
-        try {
-          const url = `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${encodeURIComponent(apiKey)}`;
-          const res = await fetch(url, {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify(payload)
-          });
-          if (res.ok) {
-            const data = await res.json();
-            rawReply = data.candidates?.[0]?.content?.parts?.[0]?.text?.trim() || '';
-            if (rawReply) break;
-          }
-        } catch (e) {}
-      }
-
-      if (!rawReply) {
-        setFaceState('surprised');
-        const errMsg = recognitionLang === 'en-US'
-          ? 'Sorry, I could not connect right now.'
-          : 'ごめんね、うまく通信できなかったみたい。';
-        bubble.textContent = errMsg;
-        speakResponse(errMsg);
-        return;
-      }
-
-      // [EMOTION:...] と [CMD:...] を抽出してクリーンなセリフに変換
-      let emotion = 'happy';
-      let cmd = 'NONE';
-      const emoMatch = rawReply.match(/\[EMOTION:(normal|happy|love|excited|surprised)\]/i);
-      if (emoMatch) emotion = emoMatch[1].toLowerCase();
-
-      const cmdMatch = rawReply.match(/\[CMD:(NONE|H|F|L|R)\]/i);
-      if (cmdMatch) cmd = cmdMatch[1].toUpperCase();
-
-      const cleanText = rawReply
-        .replace(/\[EMOTION:[^\]]+\]/gi, '')
-        .replace(/\[CMD:[^\]]+\]/gi, '')
-        .trim();
-
-      chatHistory.push({ role: 'user', parts: [{ text: userText }] });
-      chatHistory.push({ role: 'model', parts: [{ text: cleanText }] });
-
-      setFaceState(emotion);
-      bubble.textContent = cleanText;
-
-      if (cmd !== 'NONE') {
-        sendCommand(cmd);
-      }
-      speakResponse(cleanText);
-    }
-
-    /* --- Web Bluetooth 接続・送信 --- */
-    function updateBleBadge(state) {
-      bleStatus.classList.remove('connected', 'reconnecting');
-      if (state === 'connected') {
-        bleStatus.textContent = 'BLE: ON';
-        bleStatus.classList.add('connected');
-      } else if (state === 'reconnecting') {
-        bleStatus.textContent = 'BLE: 再接続中';
-        bleStatus.classList.add('reconnecting');
+      if (continuousMode) {
+        contBtn.textContent = "🎙️ 連続: ON";
+        contBtn.classList.add("active-btn");
+        bubble.textContent = "Continuous talk ON! Tap visor once.";
       } else {
-        bleStatus.textContent = 'BLE: OFF';
+        contBtn.textContent = "🎙️ 連続: OFF";
+        contBtn.classList.remove("active-btn");
+        stopListeningForce();
+        bubble.textContent = "Tap-to-talk mode.";
       }
     }
 
-    async function connectBLE(silent = false) {
-      if (!navigator.bluetooth) {
-        if (!silent) bubble.textContent = 'Web Bluetooth未対応ブラウザです';
-        return false;
-      }
-      try {
-        manualDisconnect = false;
-        if (!bleDevice) {
-          bleDevice = await navigator.bluetooth.requestDevice({
-            filters: [{ name: 'AI-Pet-Skye' }],
-            optionalServices: [SERVICE_UUID]
-          });
-          bleDevice.addEventListener('gattserverdisconnected', handleBleDisconnected);
-        }
-        const server = await bleDevice.gatt.connect();
-        const service = await server.getPrimaryService(SERVICE_UUID);
-        bleCharacteristic = await service.getCharacteristic(CHARACTERISTIC_UUID);
-
-        isReconnecting = false;
-        updateBleBadge('connected');
-        if (!silent) {
-          setFaceState('excited');
-          bubble.textContent = 'スカイとBluetooth接続したよ！';
-          setTimeout(() => setFaceState('normal'), 1200);
-        }
-        return true;
-      } catch (e) {
-        updateBleBadge('off');
-        if (!silent) bubble.textContent = 'BT接続キャンセルまたは失敗';
-        return false;
-      }
-    }
-
-    function handleBleDisconnected() {
-      bleCharacteristic = null;
-      if (manualDisconnect || !bleDevice) {
-        updateBleBadge('off');
-        return;
-      }
-      if (isReconnecting) return;
-      isReconnecting = true;
-      updateBleBadge('reconnecting');
-      setTimeout(async () => {
-        isReconnecting = false;
-        await connectBLE(true);
-      }, 1200);
-    }
-
-    async function sendCommand(cmd) {
-      resetIdleTimers();
-      if (cmd === 'H') {
-        setFaceState('happy');
-        setTimeout(() => {
-          if (!isSpeakingNow && !activeRecognition) setFaceState('normal');
-        }, 1200);
-      }
-
-      if (!bleCharacteristic) {
-        if (bleDevice) await connectBLE(true);
-        if (!bleCharacteristic) return;
-      }
-      try {
-        await bleCharacteristic.writeValue(new TextEncoder().encode(cmd));
-      } catch (e) {
-        bleCharacteristic = null;
-        handleBleDisconnected();
-      }
-    }
-
-    /* --- カメラ顔追尾（MediaPipe）＆ 体追尾 --- */
-    async function ensureFaceDetector() {
-      if (mpFaceDetector || mpLoading) return mpFaceDetector;
-      mpLoading = true;
-      try {
-        const vision = await import('https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14/vision_bundle.mjs');
-        const fileset = await vision.FilesetResolver.forVisionTasks(
-          'https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14/wasm'
-        );
-        mpFaceDetector = await vision.FaceDetector.createFromOptions(fileset, {
-          baseOptions: {
-            modelAssetPath: 'https://storage.googleapis.com/mediapipe-models/face_detector/blaze_face_short_range/float16/1/blaze_face_short_range.tflite',
-            delegate: 'GPU'
-          },
-          runningMode: 'VIDEO',
-          minDetectionConfidence: 0.55
+    function toggleFullscreen() {
+      if (!document.fullscreenElement) {
+        document.documentElement.requestFullscreen().catch(err => {
+          bubble.textContent = "Fullscreen: " + err.message;
         });
-      } catch (e) {
-        bubble.textContent = '顔検出モデルの読み込みに失敗しました';
-      } finally {
-        mpLoading = false;
+      } else {
+        document.exitFullscreen();
       }
-      return mpFaceDetector;
+    }
+
+    function togglePureFace() {
+      const enteringPure = !document.body.classList.contains('pure-face');
+      document.body.classList.toggle('pure-face');
+      if (enteringPure) {
+        if (!document.fullscreenElement) {
+          document.documentElement.requestFullscreen().catch(() => {});
+        }
+        if (currentState === "sleepy") {
+          setExpression("normal");
+        }
+        resetIdleBehavior();
+        setTimeout(() => {
+          if (!isSpeakingNow) {
+            startListening(true);
+          }
+        }, 350);
+      }
+    }
+
+    function toggleDebug() {
+      showDebug = !showDebug;
+      debugBox.style.display = showDebug ? "block" : "none";
+      debugBtn.classList.toggle("active-btn", showDebug);
+      if (showDebug && !cameraWantOn) {
+        toggleCamera();
+      }
+    }
+
+    function loadNaturalVoice() {
+      if (!('speechSynthesis' in window)) return;
+      const voices = window.speechSynthesis.getVoices();
+      if (!voices.length) return;
+      selectedVoice =
+        voices.find(v => v.name.includes("Google US English")) ||
+        voices.find(v => v.lang === "en-US" && v.name.includes("Natural")) ||
+        voices.find(v => v.lang === "en-US" && !v.localService) ||
+        voices.find(v => v.lang.startsWith("en-US")) ||
+        voices.find(v => v.lang.startsWith("en"));
+    }
+    if ('speechSynthesis' in window) {
+      window.speechSynthesis.onvoiceschanged = loadNaturalVoice;
+      loadNaturalVoice();
+    }
+
+    function enterDeepSleep() {
+      isDeepSleeping = true;
+      stopListeningForce();
+      clearTimeout(dozeTimer);
+      clearTimeout(deepSleepTimer);
+      stopCameraHardware();
+      releaseWakeLock();
+      chatHistory = [];
+      setExpression("sleepy");
+      bubble.textContent = "Zzz... (Tap visor to wake)";
+    }
+
+    function resetIdleBehavior() {
+      isDeepSleeping = false;
+      lastInteractionTime = Date.now();
+      clearTimeout(dozeTimer);
+      clearTimeout(deepSleepTimer);
+      requestWakeLock();
+
+      if (cameraWantOn && !camStream) {
+        startCameraHardware();
+      }
+
+      dozeTimer = setTimeout(() => {
+        stopListeningForce();
+        setExpression("sleepy");
+        bubble.textContent = cameraWantOn
+          ? "Zzz... (Watching for you!)"
+          : "Zzz... (Tap to wake me up!)";
+      }, 30000);
+
+      deepSleepTimer = setTimeout(() => {
+        if (currentState === "sleepy") {
+          enterDeepSleep();
+        }
+      }, 120000);
     }
 
     async function toggleCamera() {
       cameraWantOn = !cameraWantOn;
-      if (!cameraWantOn) {
-        stopCamera();
-        return;
+      if (cameraWantOn) {
+        camBtn.className = "mini searching-btn";
+        const ok = await ensureMediaPipeReady();
+        if (!ok) {
+          cameraWantOn = false;
+          camBtn.textContent = "👁️ 顔追尾: OFF";
+          camBtn.className = "mini";
+          return;
+        }
+        camBtn.textContent = "👁️ 探索中...";
+        await startCameraHardware();
+        resetIdleBehavior();
+      } else {
+        camBtn.textContent = "👁️ 顔追尾: OFF";
+        camBtn.className = "mini";
+        stopCameraHardware();
+        resetEyePosition();
       }
+    }
 
-      camBtn.textContent = '👁️ 読込中...';
-      camBtn.classList.add('searching-btn');
+    function resetEyePosition() {
+      eyesStage.style.transform = "translate(0px, 0px)";
+      mouthRow.style.transform = "translate(0px, 0px)";
+    }
 
+    async function startCameraHardware() {
+      if (camStream) return;
       try {
         camStream = await navigator.mediaDevices.getUserMedia({
-          video: { facingMode: 'user', width: { ideal: 320 }, height: { ideal: 240 } },
+          video: { facingMode: "user", width: { ideal: 320 }, height: { ideal: 240 } },
           audio: false
         });
         camVideo.srcObject = camStream;
         await camVideo.play();
-        await ensureFaceDetector();
-
-        camBtn.textContent = '👁️ 顔追尾: ON';
-        camBtn.classList.remove('searching-btn');
-        camBtn.classList.add('active-btn');
-        startTrackingLoop();
-      } catch (e) {
+        lastVideoTime = -1;
+        if (cameraWantOn) {
+          camBtn.textContent = "👁️ 探索中...";
+          camBtn.className = "mini searching-btn";
+        }
+        scheduleNextTrack();
+      } catch (err) {
         cameraWantOn = false;
-        camBtn.textContent = '👁️ 顔追尾: OFF';
-        camBtn.classList.remove('searching-btn', 'active-btn');
-        bubble.textContent = 'カメラの許可を確認してね';
+        camBtn.textContent = "👁️ 顔追尾: OFF";
+        camBtn.className = "mini";
+        bubble.textContent = "Camera error: " + err.message;
       }
     }
 
-    function stopCamera() {
-      clearInterval(trackLoopTimer);
+    function stopCameraHardware() {
+      clearTimeout(trackLoopTimer);
       trackLoopTimer = null;
+      faceDetectedNow = false;
+      offCenterSide = null;
       if (camStream) {
         camStream.getTracks().forEach(t => t.stop());
         camStream = null;
       }
-      camBtn.textContent = '👁️ 顔追尾: OFF';
-      camBtn.classList.remove('searching-btn', 'active-btn');
-      eyesStage.style.transform = 'translate(0px, 0px)';
-      mouthRow.style.transform = 'translate(0px, 0px)';
+      if (cameraWantOn) {
+        camBtn.textContent = "👁️ スリープ中";
+        camBtn.className = "mini";
+      }
     }
 
-    function startTrackingLoop() {
-      clearInterval(trackLoopTimer);
-      trackLoopTimer = setInterval(() => {
-        if (!cameraWantOn || !camVideo || camVideo.readyState < 2) return;
+    function scheduleNextTrack() {
+      clearTimeout(trackLoopTimer);
+      if (!camStream) return;
+      const interval = (currentState === "sleepy") ? 2000 : 180;
+      trackLoopTimer = setTimeout(processCameraFrame, interval);
+    }
 
-        if (showDebug) {
-          debugCtx.save();
-          debugCtx.scale(-1, 1);
-          debugCtx.drawImage(camVideo, -debugCanvas.width, 0, debugCanvas.width, debugCanvas.height);
-          debugCtx.restore();
+    function processCameraFrame() {
+      if (!camStream || !mpFaceDetector || camVideo.readyState < 2) {
+        scheduleNextTrack();
+        return;
+      }
+
+      const vw = camVideo.videoWidth;
+      const vh = camVideo.videoHeight;
+      if (!vw || !vh) {
+        scheduleNextTrack();
+        return;
+      }
+
+      let detections = [];
+      if (camVideo.currentTime !== lastVideoTime) {
+        lastVideoTime = camVideo.currentTime;
+        const result = mpFaceDetector.detectForVideo(camVideo, performance.now());
+        detections = result.detections || [];
+      }
+
+      const dw = debugCanvas.width;
+      const dh = debugCanvas.height;
+      if (showDebug) {
+        debugCtx.save();
+        debugCtx.scale(-1, 1);
+        debugCtx.drawImage(camVideo, -dw, 0, dw, dh);
+        debugCtx.restore();
+      }
+
+      if (detections.length > 0) {
+        let best = detections[0];
+        for (const d of detections) {
+          if (d.boundingBox.width > best.boundingBox.width) best = d;
+        }
+        const box = best.boundingBox;
+
+        const rawCenterX = 1 - ((box.originX + box.width / 2) / vw);
+        const rawCenterY = (box.originY + box.height / 2) / vh;
+
+        faceDetectedNow = true;
+        if (cameraWantOn) {
+          camBtn.textContent = "👁️ FACE LOCK";
+          camBtn.className = "mini active-btn";
         }
 
-        if (!mpFaceDetector || camVideo.currentTime === lastVideoTime) return;
-        lastVideoTime = camVideo.currentTime;
+        if (showDebug) {
+          const boxW = (box.width / vw) * dw;
+          const boxH = (box.height / vh) * dh;
+          const boxX = (1 - (box.originX + box.width) / vw) * dw;
+          const boxY = (box.originY / vh) * dh;
 
-        const result = mpFaceDetector.detectForVideo(camVideo, performance.now());
-        const detections = result?.detections || [];
+          debugCtx.strokeStyle = "#38bdf8";
+          debugCtx.lineWidth = 2;
+          debugCtx.strokeRect(boxX, boxY, boxW, boxH);
 
-        if (detections.length > 0) {
-          const box = detections[0].boundingBox;
-          const vw = camVideo.videoWidth || 320;
-          const vh = camVideo.videoHeight || 240;
+          const cx = rawCenterX * dw;
+          const cy = rawCenterY * dh;
+          debugCtx.strokeStyle = "#ff4da6";
+          debugCtx.beginPath();
+          debugCtx.moveTo(cx - 8, cy);
+          debugCtx.lineTo(cx + 8, cy);
+          debugCtx.moveTo(cx, cy - 8);
+          debugCtx.lineTo(cx, cy + 8);
+          debugCtx.stroke();
+        }
 
-          // フロントカメラ鏡像補正（左が0、右が1）
-          const centerX = 1 - (box.originX + box.width * 0.5) / vw;
-          const centerY = (box.originY + box.height * 0.5) / vh;
+        const amplifiedX = Math.max(0, Math.min(1, 0.5 + (rawCenterX - 0.5) * 1.9));
+        const amplifiedY = Math.max(0, Math.min(1, 0.5 + (rawCenterY - 0.5) * 1.8));
 
-          smoothX += (centerX - smoothX) * 0.35;
-          smoothY += (centerY - smoothY) * 0.35;
+        smoothX += (amplifiedX - smoothX) * 0.45;
+        smoothY += (amplifiedY - smoothY) * 0.45;
 
-          const offsetX = (smoothX - 0.5) * 26;
-          const offsetY = (smoothY - 0.5) * 18;
-          eyesStage.style.transform = `translate(${offsetX.toFixed(1)}px, ${offsetY.toFixed(1)}px)`;
-          mouthRow.style.transform = `translate(${(offsetX * 0.6).toFixed(1)}px, ${(offsetY * 0.6).toFixed(1)}px)`;
+        const normX = (smoothX - 0.5) * 2;
+        const normY = (smoothY - 0.5) * 2;
 
-          if (showDebug) {
-            debugCtx.strokeStyle = '#ff4da6';
-            debugCtx.lineWidth = 2;
-            const dx = (1 - (box.originX + box.width) / vw) * debugCanvas.width;
-            const dy = (box.originY / vh) * debugCanvas.height;
-            const dw = (box.width / vw) * debugCanvas.width;
-            const dh = (box.height / vh) * debugCanvas.height;
-            debugCtx.strokeRect(dx, dy, dw, dh);
-          }
+        if (currentState !== "sleepy") {
+          eyesStage.style.transform = `translate(${(normX * 22).toFixed(1)}px, ${(normY * 24).toFixed(1)}px)`;
+          mouthRow.style.transform = `translate(${(normX * 11).toFixed(1)}px, ${(normY * 12).toFixed(1)}px)`;
 
-          // 新たに顔を見つけたときの挨拶＆フリフリ
-          if (!faceDetectedNow && Date.now() - lastGreetTime > 25000 && !isSpeakingNow && !activeRecognition) {
-            lastGreetTime = Date.now();
-            resetIdleTimers();
-            setFaceState('happy');
-            sendCommand('H');
-            const greet = recognitionLang === 'en-US' ? 'Oh, I see you!' : 'あ、見つけた！';
-            bubble.textContent = greet;
-            speakResponse(greet);
-          }
-          faceDetectedNow = true;
+          if (bodyTrackEnabled && bleCharacteristic && !isSpeakingNow) {
+            const now = Date.now();
+            let desiredTurn = null;
+            if (rawCenterX < 0.28) desiredTurn = "R";
+            else if (rawCenterX > 0.72) desiredTurn = "L";
 
-          // 体追尾：顔が左右に偏り続けたら本体旋回
-          if (bodyTrackEnabled && !isSpeakingNow) {
-            const side = smoothX < 0.30 ? 'L' : (smoothX > 0.70 ? 'R' : null);
-            if (side) {
-              if (offCenterSide !== side) {
-                offCenterSide = side;
-                offCenterSince = Date.now();
-              } else if (Date.now() - offCenterSince > 1100 && Date.now() - lastBodyTurnTime > 2400) {
-                lastBodyTurnTime = Date.now();
-                offCenterSince = Date.now();
-                sendCommand(side);
+            if (desiredTurn) {
+              if (offCenterSide !== desiredTurn) {
+                offCenterSide = desiredTurn;
+                offCenterSince = now;
+              } else if (now - offCenterSince >= 900 && now - lastBodyTurnTime >= 1800) {
+                lastBodyTurnTime = now;
+                offCenterSince = now;
+                sendCommand(desiredTurn);
               }
             } else {
               offCenterSide = null;
             }
           }
-        } else {
-          faceDetectedNow = false;
-          offCenterSide = null;
-          smoothX += (0.5 - smoothX) * 0.1;
-          smoothY += (0.5 - smoothY) * 0.1;
-          eyesStage.style.transform = `translate(${((smoothX - 0.5) * 26).toFixed(1)}px, ${((smoothY - 0.5) * 18).toFixed(1)}px)`;
-          mouthRow.style.transform = `translate(${((smoothX - 0.5) * 15).toFixed(1)}px, ${((smoothY - 0.5) * 11).toFixed(1)}px)`;
         }
-      }, 110);
-    }
 
-    function toggleBodyTrack() {
-      bodyTrackEnabled = !bodyTrackEnabled;
-      bodyTrackBtn.textContent = bodyTrackEnabled ? '🤖 体追尾: ON' : '🤖 体追尾: OFF';
-      bodyTrackBtn.classList.toggle('active-btn', bodyTrackEnabled);
-    }
-
-    function toggleDebug() {
-      showDebug = !showDebug;
-      debugBox.style.display = showDebug ? 'block' : 'none';
-      debugBtn.classList.toggle('active-btn', showDebug);
-    }
-
-    /* --- UI・モーダル操作 --- */
-    function handleFaceTap() {
-      resetIdleTimers();
-      if (currentState === 'sleepy') {
-        setFaceState('happy');
-        sendCommand('H');
-        const wakeMsg = recognitionLang === 'en-US' ? "I'm awake! Let's talk!" : 'ふわぁ、おはよう！お話しよう！';
-        bubble.textContent = wakeMsg;
-        speakResponse(wakeMsg);
-        return;
+        if (currentState === "sleepy") {
+          setExpression("normal");
+          resetIdleBehavior();
+          const now = Date.now();
+          if (now - lastGreetTime > 15000) {
+            lastGreetTime = now;
+            speakAndMove("Hi there! Want to play with me?", "HAPPY", "H", false);
+          } else {
+            bubble.textContent = "I see you! Tap visor to talk!";
+          }
+        }
+      } else {
+        faceDetectedNow = false;
+        offCenterSide = null;
+        if (cameraWantOn) {
+          camBtn.textContent = "👁️ 探索中...";
+          camBtn.className = "mini searching-btn";
+        }
       }
+
+      scheduleNextTrack();
+    }
+
+    setInterval(() => {
+      if (currentState === "normal" && !faceDetectedNow) {
+        const rx = (Math.random() - 0.5) * 22;
+        const ry = (Math.random() - 0.5) * 16;
+        eyesStage.style.transform = `translate(${rx.toFixed(1)}px, ${ry.toFixed(1)}px)`;
+        mouthRow.style.transform = `translate(${(rx * 0.45).toFixed(1)}px, ${(ry * 0.45).toFixed(1)}px)`;
+        setTimeout(() => {
+          if (currentState === "normal" && !faceDetectedNow) {
+            resetEyePosition();
+          }
+        }, 1200);
+      }
+    }, 4200);
+
+    function setExpression(state) {
+      currentState = state;
+      eyesStage.className = "eyes-stage";
+      if (state === "sleepy") resetEyePosition();
+      leftCheek.classList.remove("bright");
+      rightCheek.classList.remove("bright");
+      hybridStage.classList.remove("glow");
+      waveOverlay.classList.remove("active");
+      cuteMouth.textContent = "ω";
+
+      if (state === "listening") {
+        eyesStage.classList.add("state-listening");
+        hybridStage.classList.add("glow");
+        waveOverlay.classList.add("active");
+        cuteMouth.textContent = "o";
+      } else if (state === "thinking") {
+        eyesStage.classList.add("state-thinking");
+        waveOverlay.classList.add("active");
+        cuteMouth.textContent = "～";
+      } else if (state === "happy") {
+        eyesStage.classList.add("state-happy", "bounce");
+        leftCheek.classList.add("bright");
+        rightCheek.classList.add("bright");
+        hybridStage.classList.add("glow");
+        cuteMouth.textContent = "▽";
+      } else if (state === "love") {
+        eyesStage.classList.add("state-love", "bounce");
+        leftCheek.classList.add("bright");
+        rightCheek.classList.add("bright");
+        hybridStage.classList.add("glow");
+        cuteMouth.textContent = "ω";
+      } else if (state === "excited") {
+        eyesStage.classList.add("state-excited", "bounce");
+        leftCheek.classList.add("bright");
+        rightCheek.classList.add("bright");
+        hybridStage.classList.add("glow");
+        cuteMouth.textContent = "D";
+      } else if (state === "surprised") {
+        eyesStage.classList.add("state-surprised");
+        cuteMouth.textContent = "O";
+      } else if (state === "sleepy") {
+        eyesStage.classList.add("state-sleepy");
+        cuteMouth.textContent = "ε";
+      }
+    }
+
+    function handleFaceTap() {
+      if (currentState === "sleepy") {
+        setExpression("normal");
+      }
+      resetIdleBehavior();
       startListening(true);
     }
 
-    function togglePureFace() {
-      document.body.classList.toggle('pure-face');
+    /* ========== Web Bluetooth 接続＆自動再接続ロジック ========== */
+    async function connectBLE() {
+      manualDisconnect = false;
+
+      if (bleDevice) {
+        try {
+          bleStatus.textContent = "BLE: 再接続中...";
+          bleStatus.className = "badge reconnecting";
+          bubble.textContent = "Reconnecting to Skye...";
+          await connectGattWithRetry(bleDevice, 3);
+          bubble.textContent = "Reconnected to Skye!";
+          return;
+        } catch (e) {
+          bleDevice = null;
+        }
+      }
+
+      try {
+        bubble.textContent = "Searching for AI-Pet-Skye...";
+        bleDevice = await navigator.bluetooth.requestDevice({
+          filters: [{ name: 'AI-Pet-Skye' }],
+          optionalServices: [SERVICE_UUID]
+        });
+
+        bleDevice.removeEventListener('gattserverdisconnected', onBLEDisconnected);
+        bleDevice.addEventListener('gattserverdisconnected', onBLEDisconnected);
+
+        await connectGattWithRetry(bleDevice, 3);
+        speakAndMove("Yay! I'm ready to play!", "EXCITED", "H", true);
+      } catch (err) {
+        bleDevice = null;
+        bleStatus.textContent = "BLE: OFF";
+        bleStatus.className = "badge";
+        bubble.textContent = "Bluetooth failed: " + err.message;
+      }
     }
 
-    function toggleFullscreen() {
-      if (!document.fullscreenElement) {
-        document.documentElement.requestFullscreen().catch(() => {});
+    async function connectGattWithRetry(device, maxRetries) {
+      for (let attempt = 1; attempt <= maxRetries; attempt++) {
+        try {
+          const server = await device.gatt.connect();
+          const service = await server.getPrimaryService(SERVICE_UUID);
+          bleCharacteristic = await service.getCharacteristic(CHARACTERISTIC_UUID);
+
+          bleStatus.textContent = "BLE: ON";
+          bleStatus.className = "badge connected";
+          resetIdleBehavior();
+          return true;
+        } catch (e) {
+          if (attempt === maxRetries) throw e;
+          await new Promise(r => setTimeout(r, 800));
+        }
+      }
+    }
+
+    async function onBLEDisconnected() {
+      bleCharacteristic = null;
+      if (manualDisconnect || !bleDevice || isReconnecting) {
+        bleStatus.textContent = "BLE: OFF";
+        bleStatus.className = "badge";
+        return;
+      }
+
+      isReconnecting = true;
+      bleStatus.textContent = "BLE: 再接続中...";
+      bleStatus.className = "badge reconnecting";
+
+      try {
+        await new Promise(r => setTimeout(r, 600));
+        await connectGattWithRetry(bleDevice, 4);
+        bubble.textContent = "Auto-reconnected!";
+      } catch (err) {
+        bleStatus.textContent = "BLE: OFF";
+        bleStatus.className = "badge";
+        bubble.textContent = "Disconnected. Tap BT button to reconnect.";
+      } finally {
+        isReconnecting = false;
+      }
+    }
+
+    async function sendCommand(cmd) {
+      if (!bleCharacteristic) return;
+      try {
+        const encoder = new TextEncoder();
+        await bleCharacteristic.writeValue(encoder.encode(cmd));
+      } catch (err) {
+        console.error("BLE Write Error:", err);
+      }
+    }
+    /* ============================================================ */
+
+    function speakAndMove(text, emote, actionCmd, resumeAfter = true) {
+      clearTimeout(speechFallbackTimer);
+      isSpeakingNow = true;
+      stopListeningOnly();
+      bubble.textContent = text;
+      const targetEmote = emote ? emote.toLowerCase() : "happy";
+      setExpression(targetEmote);
+      cuteMouth.classList.add("talking");
+      waveOverlay.classList.add("active");
+
+      if (actionCmd && actionCmd !== "NONE") {
+        sendCommand(actionCmd);
+      }
+
+      let speechDone = false;
+      const afterSpeech = () => {
+        if (speechDone) return;
+        speechDone = true;
+        clearTimeout(speechFallbackTimer);
+        isSpeakingNow = false;
+        cuteMouth.classList.remove("talking");
+        waveOverlay.classList.remove("active");
+        if (resumeAfter && continuousMode && sessionActive) {
+          restartListenTimer = setTimeout(() => {
+            if (continuousMode && sessionActive && !isSpeakingNow && currentState !== "sleepy") {
+              startListening(false);
+            }
+          }, 500);
+        } else {
+          setTimeout(() => {
+            if (!isSpeakingNow && currentState !== "listening" && currentState !== "sleepy") {
+              setExpression("normal");
+            }
+          }, 2200);
+        }
+      };
+
+      if (!('speechSynthesis' in window)) {
+        afterSpeech();
+        return;
+      }
+      if (!selectedVoice) loadNaturalVoice();
+
+      const maxDuration = Math.max(3800, text.length * 130);
+      speechFallbackTimer = setTimeout(afterSpeech, maxDuration);
+
+      const startSpeak = () => {
+        const utter = new SpeechSynthesisUtterance(text);
+        if (selectedVoice) utter.voice = selectedVoice;
+        utter.lang = "en-US";
+        utter.pitch = 1.08;
+        utter.rate = 0.98;
+        utter.onend = afterSpeech;
+        utter.onerror = afterSpeech;
+        window.speechSynthesis.speak(utter);
+      };
+
+      if (window.speechSynthesis.speaking || window.speechSynthesis.pending) {
+        window.speechSynthesis.cancel();
+        setTimeout(startSpeak, 60);
       } else {
-        document.exitFullscreen().catch(() => {});
+        startSpeak();
+      }
+    }
+
+    function stopListeningOnly() {
+      clearTimeout(listenTimeout);
+      clearTimeout(restartListenTimer);
+      if (activeRecognition) {
+        const rec = activeRecognition;
+        activeRecognition = null;
+        rec.onresult = null;
+        rec.onerror = null;
+        rec.onend = null;
+        try { rec.abort(); } catch (e) {}
+      }
+    }
+
+    function stopListeningForce() {
+      sessionActive = false;
+      stopListeningOnly();
+    }
+
+    function startListening(isManualTap = false) {
+      if (isSpeakingNow) return;
+      if (isManualTap) {
+        sessionActive = true;
+        resetIdleBehavior();
+      }
+
+      const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+      if (!SpeechRecognition) {
+        bubble.textContent = "Speech recognition not supported.";
+        return;
+      }
+
+      stopListeningOnly();
+
+      const recognition = new SpeechRecognition();
+      activeRecognition = recognition;
+      recognition.lang = recognitionLang;
+      recognition.interimResults = false;
+      recognition.maxAlternatives = 1;
+
+      let gotResult = false;
+      setExpression("listening");
+      const langLabel = recognitionLang === "en-US" ? "English" : "日本語";
+      bubble.textContent = continuousMode
+        ? `Listening... (${langLabel} / 連続)`
+        : `Listening... (${langLabel})`;
+
+      listenTimeout = setTimeout(() => {
+        if (!gotResult && activeRecognition === recognition) {
+          try { recognition.stop(); } catch (e) {}
+        }
+      }, 7500);
+
+      recognition.onresult = async (event) => {
+        if (activeRecognition !== recognition) return;
+        gotResult = true;
+        clearTimeout(listenTimeout);
+        resetIdleBehavior();
+        const userText = event.results[0][0].transcript;
+
+        const lower = userText.toLowerCase();
+        if (userText.includes("バイバイ") || userText.includes("おやすみ") || lower.includes("bye") || lower.includes("sleep")) {
+          stopListeningForce();
+          clearTimeout(dozeTimer);
+          clearTimeout(deepSleepTimer);
+          speakAndMove("Bye-bye! Good night!", "HAPPY", "H", false);
+          setTimeout(() => {
+            enterDeepSleep();
+          }, 2800);
+          return;
+        }
+
+        setExpression("thinking");
+        bubble.textContent = "Thinking... (" + userText + ")";
+        await handleUserSpeech(userText);
+      };
+
+      recognition.onerror = (event) => {
+        if (activeRecognition !== recognition) return;
+        gotResult = true;
+        clearTimeout(listenTimeout);
+        if (event.error === "not-allowed" || event.error === "service-not-allowed") {
+          stopListeningForce();
+          setExpression("surprised");
+          bubble.textContent = "Mic permission denied.";
+          return;
+        }
+        handleListenIdleEnd();
+      };
+
+      recognition.onend = () => {
+        if (activeRecognition !== recognition) return;
+        clearTimeout(listenTimeout);
+        if (!gotResult) {
+          handleListenIdleEnd();
+        }
+      };
+
+      try {
+        recognition.start();
+      } catch (e) {
+        if (!isSpeakingNow) setExpression("normal");
+      }
+    }
+
+    function handleListenIdleEnd() {
+      if (isSpeakingNow) return;
+      if (continuousMode && sessionActive && (Date.now() - lastInteractionTime < 30000)) {
+        restartListenTimer = setTimeout(() => {
+          if (continuousMode && sessionActive && !isSpeakingNow && currentState !== "sleepy") {
+            startListening(false);
+          }
+        }, 350);
+      } else {
+        sessionActive = false;
+        if (currentState !== "sleepy") {
+          setExpression("normal");
+          bubble.textContent = "Tap visor to talk with Skye";
+        }
+      }
+    }
+
+    function isRetryableModelError(status, errMsg) {
+      if (status === 429 || status === 500 || status === 502 || status === 503 || status === 504 || status === 404) {
+        return true;
+      }
+      const lower = (errMsg || "").toLowerCase();
+      return (
+        lower.includes("high demand") ||
+        lower.includes("overloaded") ||
+        lower.includes("unavailable") ||
+        lower.includes("quota") ||
+        lower.includes("rate limit") ||
+        lower.includes("not found")
+      );
+    }
+
+    function respondOfflineLocal(userText) {
+      const lower = (userText || "").toLowerCase();
+      let reply = "";
+      let emote = "HAPPY";
+      let action = "H";
+
+      if (lower.includes("すき") || lower.includes("好き") || lower.includes("かわいい") || lower.includes("可愛い") || lower.includes("love") || lower.includes("cute")) {
+        reply = "Aww, thank you! I love you too!";
+        emote = "LOVE";
+        action = "H";
+      } else if (lower.includes("おいで") || lower.includes("こっち") || lower.includes("come") || lower.includes("here")) {
+        reply = "Yay! Coming right over to you!";
+        emote = "HAPPY";
+        action = "F";
+      } else if (lower.includes("まわって") || lower.includes("回って") || lower.includes("ダンス") || lower.includes("dance") || lower.includes("spin")) {
+        reply = "Wheee! Watch me spin around!";
+        emote = "EXCITED";
+        action = Math.random() < 0.5 ? "L" : "R";
+      } else if (lower.includes("すごい") || lower.includes("やった") || lower.includes("最高") || lower.includes("yay") || lower.includes("awesome") || lower.includes("good")) {
+        reply = "Woof-woof! That sounds super awesome!";
+        emote = "EXCITED";
+        action = "H";
+      } else if (lower.includes("おはよう") || lower.includes("こんにちは") || lower.includes("ハロー") || lower.includes("hello") || lower.includes("hi")) {
+        reply = "Hi there! Ready to fly high today?";
+        emote = "HAPPY";
+        action = "H";
+      } else {
+        const fallbackPool = [
+          { text: "Woof! Let's play together!", emote: "HAPPY", action: "H" },
+          { text: "Yay! This pup's gotta fly!", emote: "EXCITED", action: "H" },
+          { text: "Hehe, you're my best buddy!", emote: "LOVE", action: "NONE" },
+          { text: "Ooh, tell me more! Woof!", emote: "SURPRISED", action: "F" }
+        ];
+        const pick = fallbackPool[Math.floor(Math.random() * fallbackPool.length)];
+        reply = pick.text;
+        emote = pick.emote;
+        action = pick.action;
+      }
+
+      speakAndMove(reply, emote, action, true);
+    }
+
+    async function handleUserSpeech(userText) {
+      if (!navigator.onLine) {
+        respondOfflineLocal(userText);
+        return;
+      }
+
+      const apiKey = localStorage.getItem("GEMINI_API_KEY");
+      if (!apiKey) {
+        respondOfflineLocal(userText);
+        return;
+      }
+
+      const systemInstructionText = `You are Skye, a cute, energetic puppy robot inspired by PAW Patrol. The child may speak to you in Japanese, English, or a mix of both. Understand what they said, remember the recent conversation context, and ALWAYS reply in 1 or 2 very short, simple, cheerful English sentences (never reply in Japanese).
+At the very end of your reply, append TWO tags:
+1. One emotion tag from: [EMOTE:HAPPY], [EMOTE:LOVE], [EMOTE:EXCITED], [EMOTE:SURPRISED], or [EMOTE:NORMAL]
+2. One physical action tag from: [ACTION:F] (come closer), [ACTION:H] (happy wiggle), [ACTION:L] (turn left), [ACTION:R] (turn right), or [ACTION:NONE]
+Example output: Yay! I love flying high in the sky! [EMOTE:EXCITED] [ACTION:H]`;
+
+      const contentsPayload = [
+        ...chatHistory,
+        { role: "user", parts: [{ text: userText }] }
+      ];
+
+      for (let i = 0; i < GEMINI_MODELS.length; i++) {
+        const modelName = GEMINI_MODELS[i];
+        const controller = new AbortController();
+        const timeoutId = setTimeout(() => controller.abort(), 4500);
+
+        try {
+          const res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${modelName}:generateContent?key=${encodeURIComponent(apiKey)}`, {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            signal: controller.signal,
+            body: JSON.stringify({
+              systemInstruction: {
+                parts: [{ text: systemInstructionText }]
+              },
+              contents: contentsPayload,
+              generationConfig: {
+                maxOutputTokens: 70,
+                temperature: 0.7
+              }
+            })
+          });
+          clearTimeout(timeoutId);
+          const data = await res.json();
+
+          if (!res.ok) {
+            const errMsg = data.error?.message || ("HTTP " + res.status);
+            if (isRetryableModelError(res.status, errMsg) && i < GEMINI_MODELS.length - 1) {
+              continue;
+            }
+            respondOfflineLocal(userText);
+            return;
+          }
+
+          const rawReply = data.candidates?.[0]?.content?.parts?.[0]?.text || "Let's play! [EMOTE:HAPPY] [ACTION:H]";
+
+          chatHistory.push({ role: "user", parts: [{ text: userText }] });
+          chatHistory.push({ role: "model", parts: [{ text: rawReply }] });
+          if (chatHistory.length > MAX_HISTORY_TURNS * 2) {
+            chatHistory = chatHistory.slice(-MAX_HISTORY_TURNS * 2);
+          }
+
+          let reply = rawReply;
+          let emote = "HAPPY";
+          const emoteMatch = reply.match(/\[EMOTE:(HAPPY|LOVE|EXCITED|SURPRISED|NORMAL)\]/);
+          if (emoteMatch) {
+            emote = emoteMatch[1];
+            reply = reply.replace(emoteMatch[0], "");
+          }
+
+          let action = "NONE";
+          const actionMatch = reply.match(/\[ACTION:(F|H|L|R|NONE)\]/);
+          if (actionMatch) {
+            action = actionMatch[1];
+            reply = reply.replace(actionMatch[0], "");
+          }
+
+          speakAndMove(reply.trim(), emote, action, true);
+          return;
+        } catch (e) {
+          clearTimeout(timeoutId);
+          if (i < GEMINI_MODELS.length - 1) {
+            continue;
+          }
+          respondOfflineLocal(userText);
+          return;
+        }
       }
     }
 
     function openSettings() {
-      document.getElementById('apiKeyInput').value = localStorage.getItem('skye_gemini_api_key') || '';
-      document.getElementById('settingsModal').style.display = 'flex';
+      stopListeningForce();
+      document.getElementById("apiKeyInput").value = localStorage.getItem("GEMINI_API_KEY") || "";
+      document.getElementById("settingsModal").style.display = "flex";
     }
-
     function closeSettings() {
-      document.getElementById('settingsModal').style.display = 'none';
+      document.getElementById("settingsModal").style.display = "none";
     }
-
     function saveSettings() {
-      const val = document.getElementById('apiKeyInput').value.trim();
-      localStorage.setItem('skye_gemini_api_key', val);
+      const val = document.getElementById("apiKeyInput").value.trim();
+      localStorage.setItem("GEMINI_API_KEY", val);
       closeSettings();
-      bubble.textContent = 'APIキーを保存しました';
+      bubble.textContent = val ? "API Key saved!" : "API Key cleared.";
+      setExpression("happy");
+      setTimeout(() => setExpression("normal"), 2000);
     }
 
-    // 起動初期化
-    requestWakeLock();
-    resetIdleTimers();
+    resetIdleBehavior();
   </script>
 </body>
 </html>
