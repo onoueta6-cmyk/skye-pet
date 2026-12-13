@@ -1,12 +1,12 @@
 <!DOCTYPE html>
-<!-- AI Pet Skye - Hybrid HUD v1.4 -->
+<!-- AI Pet Skye - Hybrid HUD v1.5 -->
 <html lang="en">
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
   <meta name="mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
-  <title>AI Pet Skye - Hybrid HUD v1.4</title>
+  <title>AI Pet Skye - Hybrid HUD v1.5</title>
   <style>
     * { box-sizing: border-box; user-select: none; -webkit-tap-highlight-color: transparent; }
     html, body {
@@ -370,7 +370,7 @@
     button {
       border: 1px solid rgba(148, 163, 184, 0.25);
       border-radius: 10px;
-      padding: 6px 10px;
+      padding: 6px 9px;
       font-size: 12px;
       font-weight: 600;
       color: #cbd5e1;
@@ -423,8 +423,8 @@
       position: fixed;
       bottom: 92px;
       left: 12px;
-      width: 104px;
-      height: 78px;
+      width: 112px;
+      height: 84px;
       border: 1.5px solid #38bdf8;
       border-radius: 10px;
       overflow: hidden;
@@ -454,7 +454,7 @@
   <div class="unhide-zone" onclick="handleFaceTap()" ondblclick="togglePureFace()" title="ダブルタップでUI再表示"></div>
 
   <div class="status-bar">
-    <span class="brand-tag">SKYE // HUD v1.4</span>
+    <span class="brand-tag">SKYE // HUD v1.5</span>
     <div class="status-right">
       <span id="bleStatus" class="badge">BLE: OFF</span>
       <button id="langBtn" class="mini" onclick="toggleRecognitionLang()">🌐 日本語</button>
@@ -525,6 +525,7 @@
     <button onclick="connectBLE()">🔗 BT接続</button>
     <button class="primary" onclick="startListening(true)">🎤 話す</button>
     <button onclick="sendCommand('F')">⬆ 前進</button>
+    <button onclick="sendCommand('B')">⬇ 後退</button>
     <button onclick="sendCommand('H')">🎀 フリフリ</button>
     <button class="stop" onclick="sendCommand('S')">⏹ 停止</button>
   </div>
@@ -549,13 +550,17 @@
     const DOZE_TIMEOUT_MS = 120000;       // 2分でうたた寝
     const DEEP_SLEEP_TIMEOUT_MS = 300000; // 5分で完全スリープ
 
+    // 追尾・距離制御のしきい値設定
+    const CENTER_DEADZONE = 0.23;         // 中央 ±23% 以内は「正面OK」として旋回しない（往復防止）
+    const TOO_CLOSE_FACE_RATIO = 0.44;    // 顔幅が画面幅の44%以上で「近すぎる」判定
+
     let bleDevice = null;
     let bleCharacteristic = null;
     let isReconnecting = false;
     let manualDisconnect = false;
     let lastMotorCmdTime = 0;
 
-    // BLE直列送信キュー（連続送信時のGATT競合エラー防止）
+    // BLE直列送信キュー
     let bleWriteChain = Promise.resolve();
 
     let activeRecognition = null;
@@ -574,15 +579,19 @@
 
     let recognitionLang = "ja-JP";
 
-    // 体追尾モード: "fine"（細かめ・2段階マイクロ旋回） / "normal"（通常） / "off"
+    // 体追尾モード: "fine"（細かめ・ESP32マイクロ旋回） / "normal"（通常旋回） / "off"
     let bodyTrackMode = "fine";
     let offCenterSide = null;
     let offCenterSince = 0;
     let lastBodyTurnTime = 0;
 
-    // 最後に人や動きを捉えた座標（0=左端, 0.5=正面, 1=右端）
-    let lastDetectedX = 0.5;
-    let lastDetectedTime = 0;
+    // 近すぎ自動後退用のタイマー
+    let tooCloseSince = 0;
+    let lastAutoBackTime = 0;
+
+    // 最後に顔を捉えた座標（0=左端, 0.5=正面, 1=右端）
+    let lastDetectedFaceX = 0.5;
+    let lastDetectedFaceTime = 0;
 
     let wakeLock = null;
     async function requestWakeLock() {
@@ -724,11 +733,12 @@
 
     function toggleBodyTrack() {
       offCenterSide = null;
+      tooCloseSince = 0;
       if (bodyTrackMode === "fine") {
         bodyTrackMode = "normal";
         bodyTrackBtn.textContent = "🤖 追尾: 通常";
         bodyTrackBtn.classList.add("active-btn");
-        bubble.textContent = "Body tracking: Normal step.";
+        bubble.textContent = "Body tracking: Normal turn.";
       } else if (bodyTrackMode === "normal") {
         bodyTrackMode = "off";
         bodyTrackBtn.textContent = "🤖 追尾: OFF";
@@ -738,7 +748,7 @@
         bodyTrackMode = "fine";
         bodyTrackBtn.textContent = "🤖 追尾: 細かめ";
         bodyTrackBtn.classList.add("active-btn");
-        bubble.textContent = "Body tracking: Fine micro-steps!";
+        bubble.textContent = "Body tracking: Fine micro-turns!";
       }
     }
 
@@ -935,6 +945,7 @@
       trackLoopTimer = null;
       presenceDetectedNow = false;
       offCenterSide = null;
+      tooCloseSince = 0;
       prevMotionLuma = null;
       if (camStream) {
         camStream.getTracks().forEach(t => t.stop());
@@ -953,7 +964,7 @@
       trackLoopTimer = setTimeout(processCameraFrame, interval);
     }
 
-    /* --- 動体検知（前フレームとの明るさ差分から動きの中心を算出） --- */
+    /* --- 動体検知（気配察知・目線移動・起床用） --- */
     function detectScreenMotion() {
       motionCtx.drawImage(camVideo, 0, 0, MOTION_W, MOTION_H);
       const imgData = motionCtx.getImageData(0, 0, MOTION_W, MOTION_H).data;
@@ -970,8 +981,8 @@
         return { detected: false, x: 0.5, y: 0.5, ratio: 0 };
       }
 
-      // モーター駆動直後（0.95秒以内）は機体自身の揺れによる誤検知を除外
-      if (Date.now() - lastMotorCmdTime < 950) {
+      // モーター駆動直後（1.3秒以内）は機体自身の揺れによる誤検知を除外
+      if (Date.now() - lastMotorCmdTime < 1300) {
         prevMotionLuma = currLuma;
         return { detected: false, x: 0.5, y: 0.5, ratio: 0 };
       }
@@ -1038,10 +1049,23 @@
         debugCtx.scale(-1, 1);
         debugCtx.drawImage(camVideo, -dw, 0, dw, dh);
         debugCtx.restore();
+
+        // 正面OKゾーン（中央 ±23%）のガイド線を薄く描画
+        const leftZoneX = (0.5 - CENTER_DEADZONE) * dw;
+        const rightZoneX = (0.5 + CENTER_DEADZONE) * dw;
+        debugCtx.strokeStyle = "rgba(52, 211, 153, 0.45)";
+        debugCtx.lineWidth = 1;
+        debugCtx.beginPath();
+        debugCtx.moveTo(leftZoneX, 0);
+        debugCtx.lineTo(leftZoneX, dh);
+        debugCtx.moveTo(rightZoneX, 0);
+        debugCtx.lineTo(rightZoneX, dh);
+        debugCtx.stroke();
       }
 
       let targetRawX = null;
       let targetRawY = null;
+      let faceWidthRatio = 0;
       let detectMode = "NONE";
 
       if (detections.length > 0) {
@@ -1053,7 +1077,11 @@
 
         targetRawX = 1 - ((box.originX + box.width / 2) / vw);
         targetRawY = (box.originY + box.height / 2) / vh;
+        faceWidthRatio = box.width / vw;
         detectMode = "FACE";
+
+        lastDetectedFaceX = targetRawX;
+        lastDetectedFaceTime = Date.now();
 
         if (cameraWantOn) {
           camBtn.textContent = "👁️ FACE LOCK";
@@ -1066,19 +1094,13 @@
           const boxX = (1 - (box.originX + box.width) / vw) * dw;
           const boxY = (box.originY / vh) * dh;
 
-          debugCtx.strokeStyle = "#38bdf8";
+          debugCtx.strokeStyle = (faceWidthRatio >= TOO_CLOSE_FACE_RATIO) ? "#f87171" : "#38bdf8";
           debugCtx.lineWidth = 2;
           debugCtx.strokeRect(boxX, boxY, boxW, boxH);
 
-          const cx = targetRawX * dw;
-          const cy = targetRawY * dh;
-          debugCtx.strokeStyle = "#ff4da6";
-          debugCtx.beginPath();
-          debugCtx.moveTo(cx - 8, cy);
-          debugCtx.lineTo(cx + 8, cy);
-          debugCtx.moveTo(cx, cy - 8);
-          debugCtx.lineTo(cx, cy + 8);
-          debugCtx.stroke();
+          debugCtx.fillStyle = "#ffffff";
+          debugCtx.font = "10px sans-serif";
+          debugCtx.fillText(`${Math.round(faceWidthRatio * 100)}%`, boxX + 2, Math.max(10, boxY - 2));
         }
       } else if (motion.detected) {
         targetRawX = motion.x;
@@ -1097,18 +1119,12 @@
           debugCtx.lineWidth = 2;
           debugCtx.beginPath();
           debugCtx.arc(cx, cy, 12, 0, Math.PI * 2);
-          debugCtx.moveTo(cx - 16, cy);
-          debugCtx.lineTo(cx + 16, cy);
-          debugCtx.moveTo(cx, cy - 16);
-          debugCtx.lineTo(cx, cy + 16);
           debugCtx.stroke();
         }
       }
 
       if (detectMode !== "NONE") {
         presenceDetectedNow = true;
-        lastDetectedX = targetRawX;
-        lastDetectedTime = Date.now();
 
         const ampFactorX = (detectMode === "FACE") ? 1.9 : 1.5;
         const ampFactorY = (detectMode === "FACE") ? 1.8 : 1.4;
@@ -1126,58 +1142,59 @@
           eyesStage.style.transform = `translate(${(normX * 22).toFixed(1)}px, ${(normY * 24).toFixed(1)}px)`;
           mouthRow.style.transform = `translate(${(normX * 11).toFixed(1)}px, ${(normY * 12).toFixed(1)}px)`;
 
-          if (bodyTrackMode !== "off" && bleCharacteristic && !isSpeakingNow) {
+          // 体の自動制御は「顔をはっきり検知しているとき（FACE）」のみ実行（往復防止）
+          if (detectMode === "FACE" && bodyTrackMode !== "off" && bleCharacteristic && !isSpeakingNow) {
             const now = Date.now();
-            const offset = targetRawX - 0.5; // マイナス=画面左寄り(右旋回R), プラス=画面右寄り(左旋回L)
+            const offset = targetRawX - 0.5;
             const absOffset = Math.abs(offset);
 
-            if (bodyTrackMode === "fine") {
-              // 細かい追尾モード（中央 ±0.11 は静止、ズレ幅に応じて小旋回130ms / 中旋回260ms）
-              if (absOffset > 0.11) {
-                const desiredTurn = offset < 0 ? "R" : "L";
-                const pulseMs = absOffset > 0.26 ? 260 : 130;
-                const holdMs = (detectMode === "FACE") ? 450 : 650;
-                const cooldownMs = absOffset > 0.26 ? 1350 : 1050;
-
-                if (offCenterSide !== desiredTurn) {
-                  offCenterSide = desiredTurn;
-                  offCenterSince = now;
-                } else if (now - offCenterSince >= holdMs && now - lastBodyTurnTime >= cooldownMs) {
-                  lastBodyTurnTime = now;
-                  offCenterSince = now;
-                  sendTimedCommand(desiredTurn, pulseMs);
-                }
-              } else {
+            // 1. 「近すぎる」自動後退判定（顔幅が画面の44%以上が0.8秒続いたら少しバック）
+            if (faceWidthRatio >= TOO_CLOSE_FACE_RATIO) {
+              if (tooCloseSince === 0) {
+                tooCloseSince = now;
+              } else if (now - tooCloseSince >= 800 && now - lastAutoBackTime >= 4500 && now - lastMotorCmdTime >= 1200) {
+                lastAutoBackTime = now;
+                tooCloseSince = 0;
                 offCenterSide = null;
+                sendCommand('b');
+                bubble.textContent = "Whoa, a little close! Stepping back~";
               }
             } else {
-              // 通常追尾モード（従来の1段階旋回）
-              let desiredTurn = null;
-              const leftEdge = (detectMode === "FACE") ? 0.28 : 0.24;
-              const rightEdge = (detectMode === "FACE") ? 0.72 : 0.76;
-
-              if (targetRawX < leftEdge) desiredTurn = "R";
-              else if (targetRawX > rightEdge) desiredTurn = "L";
-
-              const holdMs = (detectMode === "FACE") ? 900 : 1100;
-              const cooldownMs = (detectMode === "FACE") ? 1800 : 2600;
-
-              if (desiredTurn) {
-                if (offCenterSide !== desiredTurn) {
-                  offCenterSide = desiredTurn;
-                  offCenterSince = now;
-                } else if (now - offCenterSince >= holdMs && now - lastBodyTurnTime >= cooldownMs) {
-                  lastBodyTurnTime = now;
-                  offCenterSince = now;
-                  sendCommand(desiredTurn);
-                }
-              } else {
-                offCenterSide = null;
-              }
+              tooCloseSince = 0;
             }
+
+            // 2. 左右の向き直り制御（中央 ±23% の正面OKゾーン外に出たときだけ動く）
+            if (absOffset > CENTER_DEADZONE && now - lastMotorCmdTime >= 1100) {
+              let turnCmd = null;
+              if (bodyTrackMode === "fine") {
+                // ESP32のマイクロ旋回（'r' / 'l'）を使用
+                turnCmd = offset < 0 ? "r" : "l";
+              } else {
+                // 通常旋回（'R' / 'L'）
+                turnCmd = offset < 0 ? "R" : "L";
+              }
+
+              const holdMs = 550;
+              const cooldownMs = (bodyTrackMode === "fine") ? 1700 : 2200;
+
+              if (offCenterSide !== turnCmd) {
+                offCenterSide = turnCmd;
+                offCenterSince = now;
+              } else if (now - offCenterSince >= holdMs && now - lastBodyTurnTime >= cooldownMs) {
+                lastBodyTurnTime = now;
+                offCenterSince = now;
+                sendCommand(turnCmd);
+              }
+            } else {
+              offCenterSide = null;
+            }
+          } else {
+            offCenterSide = null;
+            tooCloseSince = 0;
           }
         }
 
+        // うたたね中に顔または動きを検知したら起きて反応
         if (currentState === "sleepy") {
           setExpression("normal");
           resetIdleBehavior();
@@ -1198,6 +1215,7 @@
       } else {
         presenceDetectedNow = false;
         offCenterSide = null;
+        tooCloseSince = 0;
         if (cameraWantOn) {
           camBtn.textContent = "👁️ 探索中...";
           camBtn.className = "mini searching-btn";
@@ -1371,37 +1389,30 @@
       return bleWriteChain;
     }
 
-    // 指定ミリ秒だけ動かして自動停止 'S' を送るマイクロ制御
-    function sendTimedCommand(cmd, durationMs) {
-      if (!bleCharacteristic) return Promise.resolve();
-      return sendCommand(cmd).then(() => {
-        return new Promise((resolve) => {
-          setTimeout(() => {
-            sendCommand('S').then(resolve);
-          }, durationMs);
-        });
-      });
-    }
-
-    // 「こっち来て」時：人の方向へ向き直ってからトコトコ2歩前進するシーケンス
+    // 「こっち来て」時：人の方向へマイクロ旋回で向き直ってからトコトコ2歩前進
     async function comeCloserSequence() {
       if (!bleCharacteristic) return;
 
-      // 1. 直近4秒以内にカメラで人を見つけていて、正面からズレていたら向き直る
-      if (Date.now() - lastDetectedTime < 4000) {
-        const offset = lastDetectedX - 0.5;
-        if (Math.abs(offset) > 0.13) {
-          const turnCmd = offset < 0 ? "R" : "L";
-          const turnMs = Math.min(320, Math.max(140, Math.round(Math.abs(offset) * 700)));
-          await sendTimedCommand(turnCmd, turnMs);
-          await new Promise(r => setTimeout(r, 180));
+      if (Date.now() - lastDetectedFaceTime < 4000) {
+        const offset = lastDetectedFaceX - 0.5;
+        if (Math.abs(offset) > CENTER_DEADZONE) {
+          const turnCmd = offset < 0 ? "r" : "l";
+          await sendCommand(turnCmd);
+          await new Promise(r => setTimeout(r, 420));
         }
       }
 
-      // 2. トコトコと2ステップ小刻みに前進
-      await sendTimedCommand('F', 360);
-      await new Promise(r => setTimeout(r, 220));
-      await sendTimedCommand('F', 360);
+      await sendCommand('f');
+      await new Promise(r => setTimeout(r, 560));
+      await sendCommand('f');
+    }
+
+    // 「後ろに下がって」時：トコトコと2歩バック
+    async function stepBackwardSequence() {
+      if (!bleCharacteristic) return;
+      await sendCommand('b');
+      await new Promise(r => setTimeout(r, 540));
+      await sendCommand('b');
     }
     /* ============================================================ */
 
@@ -1417,6 +1428,8 @@
 
       if (actionCmd === "F") {
         comeCloserSequence();
+      } else if (actionCmd === "B") {
+        stepBackwardSequence();
       } else if (actionCmd && actionCmd !== "NONE") {
         sendCommand(actionCmd);
       }
@@ -1618,6 +1631,10 @@
         reply = "Aww, thank you! I love you too!";
         emote = "LOVE";
         action = "H";
+      } else if (lower.includes("下がって") || lower.includes("さがって") || lower.includes("バック") || lower.includes("近い") || lower.includes("ちかい") || lower.includes("back")) {
+        reply = "Okay! Stepping back a little bit!";
+        emote = "HAPPY";
+        action = "B";
       } else if (lower.includes("おいで") || lower.includes("こっち") || lower.includes("come") || lower.includes("here")) {
         reply = "Yay! Coming right over to you!";
         emote = "HAPPY";
@@ -1765,7 +1782,7 @@
 To keep the conversation flowing naturally, first react warmly to what they said, then add a short playful remark or ask one easy, friendly follow-up question.
 At the very end of your reply, append TWO tags:
 1. One emotion tag from: [EMOTE:HAPPY], [EMOTE:LOVE], [EMOTE:EXCITED], [EMOTE:SURPRISED], or [EMOTE:NORMAL]
-2. One physical action tag from: [ACTION:F] (come closer), [ACTION:H] (happy wiggle), [ACTION:L] (turn left), [ACTION:R] (turn right), or [ACTION:NONE]
+2. One physical action tag from: [ACTION:F] (come closer), [ACTION:B] (step backward when asked to back up or move back), [ACTION:H] (happy wiggle), [ACTION:L] (turn left), [ACTION:R] (turn right), or [ACTION:NONE]
 Example output: Ooh, curry sounds yummy! Do you like it sweet or spicy? [EMOTE:EXCITED] [ACTION:H]`;
 
       const contentsPayload = [
@@ -1841,7 +1858,7 @@ Example output: Ooh, curry sounds yummy! Do you like it sweet or spicy? [EMOTE:E
           }
 
           let action = "NONE";
-          const actionMatch = reply.match(/\[ACTION:(F|H|L|R|NONE)\]/);
+          const actionMatch = reply.match(/\[ACTION:(F|B|H|L|R|NONE)\]/);
           if (actionMatch) {
             action = actionMatch[1];
             reply = reply.replace(actionMatch[0], "");
