@@ -1,12 +1,12 @@
 <!DOCTYPE html>
-<!-- AI Pet Skye - Hybrid HUD v1.9 (Singing Repertoire & Birthday Trigger Edition) -->
+<!-- AI Pet Skye - Hybrid HUD v2.1 (Eco Mic Timer, 1m Circle Patrol & Obstacle Avoidance) -->
 <html lang="en">
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
   <meta name="mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
-  <title>AI Pet Skye - Hybrid HUD v1.9</title>
+  <title>AI Pet Skye - Hybrid HUD v2.1</title>
   <style>
     * { box-sizing: border-box; user-select: none; -webkit-tap-highlight-color: transparent; }
     html, body {
@@ -91,7 +91,7 @@
       overflow: hidden;
     }
 
-    /* 画像(9:16)と目・口の座標を完全一致させるステージ（やや上寄りに配置） */
+    /* 画像(9:16)と目・口の座標を完全一致させるステージ */
     .hybrid-stage {
       position: relative;
       width: min(100vw, 56.25vh);
@@ -116,7 +116,7 @@
       filter: brightness(1.12) drop-shadow(0 0 18px rgba(255, 77, 166, 0.35));
     }
 
-    /* 拡大版バイザー内の目・口オーバーレイ（黒丸バイザー中央に座標ロック） */
+    /* 拡大版バイザー内の目・口オーバーレイ */
     .visor-overlay {
       position: absolute;
       left: 50%;
@@ -155,7 +155,7 @@
       align-items: center;
     }
 
-    /* サイバーピンクのリング発光アイ（全状態でピンクを維持） */
+    /* サイバーピンクのリング発光アイ */
     .robo-eye {
       width: 100%;
       height: 100%;
@@ -194,7 +194,7 @@
 
     @keyframes blink { 0%, 94%, 100% { transform: scaleY(1); } 97% { transform: scaleY(0.06); } }
 
-    /* 表情バリエーション（すべてピンク色をキープ） */
+    /* 表情バリエーション */
     .state-listening .robo-eye {
       animation: listenPulse 0.9s infinite alternate ease-in-out;
       background: radial-gradient(circle at 50% 50%, #240718 28%, #ff1a8c 62%, #ff80bf 88%, #ffffff 100%);
@@ -256,7 +256,6 @@
     .state-excited .robo-eye::after, .state-excited .cyber-lash { display: none; }
     @keyframes spinStar { from { transform: rotate(-10deg) scale(0.95); } to { transform: rotate(10deg) scale(1.1); } }
 
-    /* 歌唱中の音符目 */
     .state-singing .robo-eye {
       animation: singNote 0.55s infinite alternate ease-in-out;
       background: transparent;
@@ -278,7 +277,7 @@
     .state-sleepy .robo-eye { animation: none; height: 14%; border-radius: 999px; opacity: 0.65; }
     .state-sleepy .robo-eye::after, .state-sleepy .cyber-lash { display: none; }
 
-    /* 口とチーク（バイザー内下部） */
+    /* 口とチーク */
     .mouth-row {
       display: flex;
       align-items: center;
@@ -329,9 +328,7 @@
       transition: opacity 0.25s ease;
       z-index: 12;
     }
-    .wave-overlay.active {
-      opacity: 1;
-    }
+    .wave-overlay.active { opacity: 1; }
     .wave-bars {
       display: flex;
       align-items: center;
@@ -345,9 +342,7 @@
       background: linear-gradient(180deg, #38bdf8, #ff4da6);
       box-shadow: 0 0 6px #38bdf8;
     }
-    .wave-overlay.active .wave-bar {
-      animation: eqDance 0.42s infinite alternate ease-in-out;
-    }
+    .wave-overlay.active .wave-bar { animation: eqDance 0.42s infinite alternate ease-in-out; }
     .wave-overlay.active .wave-bar:nth-child(2) { animation-delay: 0.1s; }
     .wave-overlay.active .wave-bar:nth-child(3) { animation-delay: 0.22s; }
     .wave-overlay.active .wave-bar:nth-child(4) { animation-delay: 0.05s; }
@@ -373,9 +368,7 @@
       box-shadow: 0 4px 16px rgba(0, 0, 0, 0.8), inset 0 0 10px rgba(56, 189, 248, 0.14);
       z-index: 25;
     }
-    body.pure-face .speech-bubble {
-      bottom: 20px;
-    }
+    body.pure-face .speech-bubble { bottom: 20px; }
 
     /* 下部操作ボタン */
     .controls {
@@ -479,7 +472,7 @@
   <div class="unhide-zone" onclick="handleFaceTap()" ondblclick="togglePureFace()" title="ダブルタップでUI再表示"></div>
 
   <div class="status-bar">
-    <span class="brand-tag">SKYE // HUD v1.9</span>
+    <span class="brand-tag">SKYE // HUD v2.1</span>
     <div class="status-right">
       <span id="bleStatus" class="badge">BLE: OFF</span>
       <span id="battBadge" class="badge" style="display:none;">🔋 --%</span>
@@ -575,14 +568,14 @@
     const SERVICE_UUID = "4fafc201-1fb5-459e-8fcc-c5c9c331914b";
     const CHARACTERISTIC_UUID = "beb5483e-36e1-4688-b7f5-ea07361b26a8";
 
-    // スリープ・自律行動時間設定（ミリ秒）
-    const DAY_DOZE_MS           = 120000; // 昼間：2分でうたた寝
-    const NIGHT_DOZE_MS         = 90000;  // 夜間(20時〜5時)：1分30秒でうたた寝
-    const PATROL_NO_FACE_MS     = 180000; // 3分間顔未検知でお散歩パトロール開始
-    const DEEP_SLEEP_TIMEOUT_MS = 300000; // 5分で完全スリープ
+    // スリープ・自律行動時間設定（バッテリー節約のため元の基準時間を維持）
+    const DAY_DOZE_MS           = 120000; // 昼間：2分でうたた寝（マイクOFF）
+    const NIGHT_DOZE_MS         = 90000;  // 夜間(20時〜5時)：1分30秒でうたた寝（マイクOFF）
+    const PATROL_IDLE_MS        = 120000; // 2分間話しかけられずにいたら半径1mグルっとお散歩開始
+    const DEEP_SLEEP_TIMEOUT_MS = 900000; // 15分で完全スリープ
 
     // 追尾・距離制御のしきい値設定
-    const CENTER_DEADZONE = 0.23;         // 中央 ±23% 以内は「正面OK」として旋回しない（往復防止）
+    const CENTER_DEADZONE = 0.23;         // 中央 ±23% 以内は「正面OK」として旋回しない
     const TOO_CLOSE_FACE_RATIO = 0.44;    // 顔幅が画面幅の44%以上で「近すぎる」判定
 
     let bleDevice = null;
@@ -596,12 +589,14 @@
 
     let activeRecognition = null;
     let listenTimeout = null;
+    let listenStartConfirmTimer = null;
     let listenWatchdogTimer = null;
     let restartListenTimer = null;
     let speechFallbackTimer = null;
     let dozeTimer = null;
     let deepSleepTimer = null;
     let selectedVoice = null;
+    let ttsWarmedUp = false;
     let currentState = "normal";
     let isDeepSleeping = false;
 
@@ -626,7 +621,7 @@
     let lastDetectedFaceTime = Date.now();
     let lastFaceSeenTime = Date.now();
 
-    // 3分顔未検知お散歩・ダンス・歌唱・かまってアピール状態
+    // 2分無会話お散歩・物体検知・ダンス・歌唱状態
     let patrolModeEnabled = true;
     let patrolDirectionRight = true;
     let isPatrolling = false;
@@ -637,6 +632,12 @@
     let singAbortRequested = false;
     let lastRandomSongId = "";
     let lastAttentionGrabTime = 0;
+
+    // 物体検知（衝突回避）状態
+    let mpObjectDetector = null;
+    let obstacleAheadNow = false;
+    let obstacleLabelNow = "";
+    let lastDetectedObstacles = [];
 
     // Web Audio API シンセ音源
     let audioCtx = null;
@@ -676,7 +677,7 @@
     let lastInteractionTime = Date.now();
     let isSpeakingNow = false;
 
-    // カメラ追尾は標準ON（起動時に自動開始を試み、ブラウザ制限時は最初のタップで自動起動）
+    // カメラ追尾は標準ON
     let cameraWantOn = true;
     let cameraWaitingForGesture = false;
     let showDebug = false;
@@ -688,7 +689,7 @@
     let lastGreetTime = 0;
     let lastVideoTime = -1;
 
-    // 動体検知（フレーム差分）用パラメータ
+    // 動体検知＆スタック検知（フレーム差分）用パラメータ
     const MOTION_W = 64;
     const MOTION_H = 48;
     const motionCanvas = document.createElement('canvas');
@@ -882,7 +883,6 @@
       return audioCtx;
     }
 
-    // 可愛いオルゴール・ベル音色を1音鳴らす
     function playBellTone(freq, durationSec) {
       const ctx = ensureAudioContext();
       if (!ctx || freq <= 0) return;
@@ -916,7 +916,6 @@
       oscOver.stop(now + durationSec);
     }
 
-    // 手拍子風の可愛いパーカッション音
     function playClapSound() {
       const ctx = ensureAudioContext();
       if (!ctx) return;
@@ -954,12 +953,10 @@
       return chosenId;
     }
 
-    // ユーザーの発話から歌のリクエストを判定（誕生日は専用トリガー、通常は4曲ランダム）
     function detectSongRequest(userText) {
       const raw = userText || "";
       const lower = raw.toLowerCase();
 
-      // 1. 誕生日関連（「ハッピーバースデーの歌、歌って」「今日は誕生日だよ」など）
       if (
         raw.includes("誕生日") ||
         raw.includes("たんじょうび") ||
@@ -970,7 +967,6 @@
         return "bday";
       }
 
-      // 2. 個別の曲名指定
       if (raw.includes("きらきら") || raw.includes("キラキラ") || raw.includes("星") || lower.includes("twinkle") || lower.includes("star")) {
         return "twinkle";
       }
@@ -984,7 +980,6 @@
         return "march";
       }
 
-      // 3. 一般的な「歌って」リクエスト（ハッピーバースデー以外の4曲からランダム）
       if (
         raw.includes("歌って") ||
         raw.includes("うたって") ||
@@ -1012,7 +1007,8 @@
       stopListeningOnly();
       resetIdleBehavior();
 
-      // 曲のタイトルを元気よく紹介してから歌い始める
+      const voice = await getGuaranteedEnglishVoice();
+
       await new Promise((resolve) => {
         clearTimeout(speechFallbackTimer);
         bubble.textContent = song.intro;
@@ -1033,12 +1029,15 @@
           setTimeout(finishIntro, 1200);
           return;
         }
-        if (!selectedVoice) loadNaturalVoice();
         speechFallbackTimer = setTimeout(finishIntro, 4200);
 
         const utter = new SpeechSynthesisUtterance(song.intro);
-        if (selectedVoice) utter.voice = selectedVoice;
-        utter.lang = "en-US";
+        if (voice) {
+          utter.voice = voice;
+          utter.lang = voice.lang || "en-US";
+        } else {
+          utter.lang = "en-US";
+        }
         utter.pitch = 1.1;
         utter.rate = 0.84;
         utter.onend = finishIntro;
@@ -1060,7 +1059,6 @@
         return;
       }
 
-      // 歌唱モードへ切り替え（音符の目・口パク・波形）
       setExpression("singing");
       cuteMouth.classList.add("talking");
       waveOverlay.classList.add("active");
@@ -1179,6 +1177,7 @@
 
     faceArea.addEventListener('pointerdown', (e) => {
       ensureAudioContext();
+      warmupTtsEngine();
       touchStartX = e.clientX;
       touchStartY = e.clientY;
       petTriggered = false;
@@ -1267,7 +1266,7 @@
       if (patrolModeEnabled) {
         patrolBtn.textContent = "🐾 散歩: ON";
         patrolBtn.classList.add("active-btn");
-        bubble.textContent = "3-min 360° auto patrol ON!";
+        bubble.textContent = "2-min 1m-circle patrol ON!";
       } else {
         patrolAbortRequested = true;
         patrolBtn.textContent = "🐾 散歩: OFF";
@@ -1277,29 +1276,46 @@
     }
 
     async function ensureMediaPipeReady() {
-      if (mpFaceDetector) return true;
+      if (mpFaceDetector && mpObjectDetector) return true;
       if (mpLoading) return false;
       mpLoading = true;
       camBtn.textContent = "⏳ AI読込中...";
       try {
         const visionMod = await import("https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14/vision_bundle.mjs");
-        const { FilesetResolver, FaceDetector } = visionMod;
+        const { FilesetResolver, FaceDetector, ObjectDetector } = visionMod;
         const vision = await FilesetResolver.forVisionTasks(
           "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14/wasm"
         );
-        mpFaceDetector = await FaceDetector.createFromOptions(vision, {
-          baseOptions: {
-            modelAssetPath: "https://storage.googleapis.com/mediapipe-models/face_detector/blaze_face_short_range/float16/1/blaze_face_short_range.tflite",
-            delegate: "GPU"
-          },
-          runningMode: "VIDEO",
-          minDetectionConfidence: 0.5
-        });
+        if (!mpFaceDetector) {
+          mpFaceDetector = await FaceDetector.createFromOptions(vision, {
+            baseOptions: {
+              modelAssetPath: "https://storage.googleapis.com/mediapipe-models/face_detector/blaze_face_short_range/float16/1/blaze_face_short_range.tflite",
+              delegate: "GPU"
+            },
+            runningMode: "VIDEO",
+            minDetectionConfidence: 0.5
+          });
+        }
+        if (!mpObjectDetector) {
+          try {
+            mpObjectDetector = await ObjectDetector.createFromOptions(vision, {
+              baseOptions: {
+                modelAssetPath: "https://storage.googleapis.com/mediapipe-models/object_detector/efficientdet_lite0/float16/1/efficientdet_lite0.tflite",
+                delegate: "GPU"
+              },
+              runningMode: "VIDEO",
+              scoreThreshold: 0.42,
+              maxResults: 5
+            });
+          } catch (objErr) {
+            console.warn("ObjectDetector init skipped:", objErr);
+          }
+        }
         mpLoading = false;
         return true;
       } catch (err) {
         mpLoading = false;
-        bubble.textContent = "Face AI load error: " + err.message;
+        bubble.textContent = "Vision AI load error: " + err.message;
         return false;
       }
     }
@@ -1309,7 +1325,9 @@
       if (continuousMode) {
         contBtn.textContent = "🎙️ 連続: ON";
         contBtn.classList.add("active-btn");
-        bubble.textContent = "Continuous talk ON! Tap visor once.";
+        sessionActive = true;
+        resetIdleBehavior();
+        startListening(false);
       } else {
         contBtn.textContent = "🎙️ 連続: OFF";
         contBtn.classList.remove("active-btn");
@@ -1356,21 +1374,59 @@
       }
     }
 
+    /* ========== カタカナ英語防止：ローカル英語音声ロック＆事前起動 ========== */
     function loadNaturalVoice() {
-      if (!('speechSynthesis' in window)) return;
+      if (!('speechSynthesis' in window)) return null;
       const voices = window.speechSynthesis.getVoices();
-      if (!voices.length) return;
+      if (!voices.length) return null;
+
       selectedVoice =
+        voices.find(v => v.lang === "en-US" && v.localService) ||
+        voices.find(v => v.lang.startsWith("en-US") && v.localService) ||
+        voices.find(v => v.lang.startsWith("en") && v.localService) ||
         voices.find(v => v.name.includes("Google US English")) ||
-        voices.find(v => v.lang === "en-US" && v.name.includes("Natural")) ||
-        voices.find(v => v.lang === "en-US" && !v.localService) ||
         voices.find(v => v.lang.startsWith("en-US")) ||
-        voices.find(v => v.lang.startsWith("en"));
+        voices.find(v => v.lang.startsWith("en")) ||
+        null;
+
+      return selectedVoice;
     }
+
+    async function getGuaranteedEnglishVoice() {
+      if (!('speechSynthesis' in window)) return null;
+      let v = loadNaturalVoice();
+      if (v) return v;
+
+      for (let i = 0; i < 8; i++) {
+        await new Promise(r => setTimeout(r, 50));
+        v = loadNaturalVoice();
+        if (v) return v;
+      }
+      return null;
+    }
+
+    function warmupTtsEngine() {
+      if (ttsWarmedUp || !('speechSynthesis' in window)) return;
+      const v = loadNaturalVoice();
+      if (!v) return;
+      ttsWarmedUp = true;
+      try {
+        const u = new SpeechSynthesisUtterance(".");
+        u.voice = v;
+        u.lang = v.lang || "en-US";
+        u.volume = 0;
+        u.rate = 2.0;
+        window.speechSynthesis.speak(u);
+      } catch (e) {}
+    }
+
     if ('speechSynthesis' in window) {
-      window.speechSynthesis.onvoiceschanged = loadNaturalVoice;
+      window.speechSynthesis.onvoiceschanged = () => {
+        loadNaturalVoice();
+      };
       loadNaturalVoice();
     }
+    /* ======================================================================== */
 
     function enterDeepSleep() {
       isDeepSleeping = true;
@@ -1386,18 +1442,9 @@
       bubble.textContent = "Zzz... (Tap visor to wake)";
     }
 
-    function resetIdleBehavior() {
-      isDeepSleeping = false;
-      const now = Date.now();
-      lastInteractionTime = now;
-      lastFaceSeenTime = now;
+    function scheduleIdleTimers() {
       clearTimeout(dozeTimer);
       clearTimeout(deepSleepTimer);
-      requestWakeLock();
-
-      if (cameraWantOn && !camStream && !cameraWaitingForGesture) {
-        startCameraHardware(true);
-      }
 
       const dozeMs = getCurrentDozeTimeoutMs();
       dozeTimer = setTimeout(() => {
@@ -1416,26 +1463,61 @@
       }, DEEP_SLEEP_TIMEOUT_MS);
     }
 
-    /* --- 3分顔未検知時の自動360度お散歩パトロール監視 --- */
+    function resetIdleBehavior() {
+      isDeepSleeping = false;
+      const now = Date.now();
+      lastInteractionTime = now;
+      lastFaceSeenTime = now;
+      requestWakeLock();
+
+      if (cameraWantOn && !camStream && !cameraWaitingForGesture) {
+        startCameraHardware(true);
+      }
+
+      scheduleIdleTimers();
+    }
+
+    /* --- 2分間話しかけられずにいたら半径1mくらいをグルっとお散歩 --- */
     setInterval(() => {
       if (!patrolModeEnabled || !bleCharacteristic) return;
       if (isDeepSleeping || isPatrolling || isDancing || isSinging || isSpeakingNow) return;
       if (isLowBatteryEco()) return;
 
       const now = Date.now();
-      const noFaceElapsed = now - lastFaceSeenTime;
-      const noInteractElapsed = now - lastInteractionTime;
+      const noTalkElapsed = now - lastInteractionTime;
       const sinceLastPatrol = now - lastPatrolTime;
 
       if (
-        noFaceElapsed >= PATROL_NO_FACE_MS &&
-        noInteractElapsed >= PATROL_NO_FACE_MS &&
-        sinceLastPatrol >= PATROL_NO_FACE_MS
+        noTalkElapsed >= PATROL_IDLE_MS &&
+        sinceLastPatrol >= PATROL_IDLE_MS
       ) {
         runPatrolSequence();
       }
-    }, 4000);
+    }, 3000);
 
+    /* 現在のカメラフレームの輝度配列を取得（移動距離・スタック判定用） */
+    function captureLumaSnapshot() {
+      if (!camStream || camVideo.readyState < 2) return null;
+      motionCtx.drawImage(camVideo, 0, 0, MOTION_W, MOTION_H);
+      const imgData = motionCtx.getImageData(0, 0, MOTION_W, MOTION_H).data;
+      const totalPixels = MOTION_W * MOTION_H;
+      const snap = new Uint8Array(totalPixels);
+      for (let i = 0, p = 0; i < totalPixels; i++, p += 4) {
+        snap[i] = (imgData[p] * 3 + imgData[p + 1] * 4 + imgData[p + 2]) >> 3;
+      }
+      return snap;
+    }
+
+    function calcLumaChangeRatio(snapA, snapB) {
+      if (!snapA || !snapB || snapA.length !== snapB.length) return 1.0;
+      let changed = 0;
+      for (let i = 0; i < snapA.length; i++) {
+        if (Math.abs(snapA[i] - snapB[i]) > 22) changed++;
+      }
+      return changed / snapA.length;
+    }
+
+    /* 半径約1mの円弧を描くようにグルっと1周するお散歩（AI物体検知＆衝突回避つき） */
     async function runPatrolSequence() {
       if (isPatrolling || isDancing || isSinging || !bleCharacteristic) return;
       isPatrolling = true;
@@ -1443,39 +1525,112 @@
       lastPatrolTime = Date.now();
 
       const wasSleepy = (currentState === "sleepy");
-      setExpression("surprised");
+      setExpression("normal");
       const name = getDisplayName();
-      bubble.textContent = `Patrol time! Looking around 360° for ${name}...`;
+      bubble.textContent = `Patrol time! Cruising a 1m circle for ${name}...`;
 
+      // 毎回右回り・左回りを交互に切り替えてグルっと周回
       const turnCmd = patrolDirectionRight ? 'R' : 'L';
-      const eyeOffsetX = patrolDirectionRight ? 20 : -20;
+      const avoidTurnCmd = patrolDirectionRight ? 'L' : 'R';
+      const eyeOffsetX = patrolDirectionRight ? 16 : -16;
       patrolDirectionRight = !patrolDirectionRight;
 
       const waitStep = (ms) => new Promise(r => setTimeout(r, ms));
+      let consecutiveAvoids = 0;
+      let stallCount = 0;
 
       try {
-        const stepsFor360 = 7;
-        for (let step = 0; step < stepsFor360; step++) {
+        // 10ステップで円周約6m（半径約1m）をグルっと1周する軌道
+        const circleSteps = 10;
+        for (let step = 0; step < circleSteps; step++) {
           if (patrolAbortRequested) return;
-          setExpression(step % 2 === 0 ? "surprised" : "normal");
-          eyesStage.style.transform = `translate(${eyeOffsetX}px, 0px)`;
-          mouthRow.style.transform = `translate(${(eyeOffsetX * 0.5).toFixed(1)}px, 0px)`;
 
+          // 1) 前方に障害物（カメラAI物体検知）があるかチェック
+          if (obstacleAheadNow) {
+            consecutiveAvoids++;
+            setExpression("surprised");
+            const objText = obstacleLabelNow ? ` (${obstacleLabelNow})` : "";
+            bubble.textContent = `Obstacle ahead${objText}! Turning to avoid...`;
+
+            // 少しバックして進路を大きめに変更
+            await sendCommand('b');
+            await waitStep(550);
+            if (patrolAbortRequested) return;
+
+            await sendCommand(turnCmd);
+            await waitStep(950);
+            if (patrolAbortRequested) return;
+
+            await sendCommand(turnCmd);
+            await waitStep(950);
+
+            if (consecutiveAvoids >= 4) {
+              bubble.textContent = "Tight space! Stopping patrol safely.";
+              break;
+            }
+            continue;
+          }
+
+          consecutiveAvoids = 0;
+          setExpression(step % 3 === 0 ? "happy" : "normal");
+          eyesStage.style.transform = `translate(${eyeOffsetX}px, 2px)`;
+          mouthRow.style.transform = `translate(${(eyeOffsetX * 0.5).toFixed(1)}px, 1px)`;
+
+          // 2) 円弧の接線方向へ少し前進（前進前後の映像比較で壁スタックも検知）
+          const beforeSnap = captureLumaSnapshot();
+          await sendCommand('f');
+          await waitStep(620);
+          if (patrolAbortRequested) return;
+
+          if (!obstacleAheadNow) {
+            await sendCommand('f');
+            await waitStep(620);
+            if (patrolAbortRequested) return;
+          }
+
+          const afterSnap = captureLumaSnapshot();
+          const moveVisualDiff = calcLumaChangeRatio(beforeSnap, afterSnap);
+
+          // 前進コマンドを出したのに景色がほぼ変わらない＝壁・段差に押し当たっている判定
+          if (beforeSnap && afterSnap && moveVisualDiff < 0.012) {
+            stallCount++;
+            if (stallCount >= 2) {
+              stallCount = 0;
+              setExpression("surprised");
+              bubble.textContent = "Bumped into something! Backing up...";
+              await sendCommand('b');
+              await waitStep(600);
+              if (patrolAbortRequested) return;
+              await sendCommand(avoidTurnCmd);
+              await waitStep(1000);
+              continue;
+            }
+          } else {
+            stallCount = 0;
+          }
+
+          // 3) 円のカーブに沿って少し旋回（約36度ずつ×10回＝360度グルっと一周）
           await sendCommand(turnCmd);
-          await waitStep(1650);
+          await waitStep(920);
         }
 
         if (patrolAbortRequested) return;
         resetEyePosition();
         setExpression("happy");
+        bubble.textContent = "Patrol complete! Back at base!";
         await sendCommand('H');
         await waitStep(700);
       } finally {
         isPatrolling = false;
         resetEyePosition();
-        if (!patrolAbortRequested && wasSleepy && !isDeepSleeping) {
-          setExpression("sleepy");
-          bubble.textContent = "Zzz... (No one around yet...)";
+        if (!patrolAbortRequested && !isDeepSleeping) {
+          if (wasSleepy || (Date.now() - lastInteractionTime >= getCurrentDozeTimeoutMs())) {
+            stopListeningForce();
+            setExpression("sleepy");
+            bubble.textContent = "Zzz... (Watching for motion!)";
+          } else {
+            setExpression("normal");
+          }
         }
       }
     }
@@ -1579,6 +1734,8 @@
       clearTimeout(trackLoopTimer);
       trackLoopTimer = null;
       presenceDetectedNow = false;
+      obstacleAheadNow = false;
+      lastDetectedObstacles = [];
       offCenterSide = null;
       tooCloseSince = 0;
       prevMotionLuma = null;
@@ -1595,6 +1752,7 @@
     function scheduleNextTrack() {
       clearTimeout(trackLoopTimer);
       if (!camStream) return;
+      // うたた寝中は900ms間隔に落としてバッテリー消費を抑制
       const interval = (currentState === "sleepy") ? 900 : 180;
       trackLoopTimer = setTimeout(processCameraFrame, interval);
     }
@@ -1671,9 +1829,50 @@
 
       if (camVideo.currentTime !== lastVideoTime) {
         lastVideoTime = camVideo.currentTime;
-        const result = mpFaceDetector.detectForVideo(camVideo, performance.now());
+        const nowPerf = performance.now();
+        const result = mpFaceDetector.detectForVideo(camVideo, nowPerf);
         detections = result.detections || [];
         motion = detectScreenMotion();
+
+        // 省エネのため、物体検知はお散歩中または確認窓表示中のみ実行
+        if (mpObjectDetector && (isPatrolling || showDebug)) {
+          const objRes = mpObjectDetector.detectForVideo(camVideo, nowPerf);
+          const rawObjs = objRes.detections || [];
+          let foundBlocking = false;
+          let foundLabel = "";
+          const parsedObjs = [];
+
+          for (const obj of rawObjs) {
+            const b = obj.boundingBox;
+            const cat = obj.categories && obj.categories[0];
+            const label = cat ? cat.categoryName : "object";
+            const score = cat ? cat.score : 0;
+
+            const centerX = 1 - ((b.originX + b.width / 2) / vw);
+            const widthRatio = b.width / vw;
+            const heightRatio = b.height / vh;
+            const bottomRatio = (b.originY + b.height) / vh;
+
+            // 進行方向（中央ゾーン 0.18〜0.82）にあり、かつ近接している物体を障害物判定
+            const inFrontZone = (centerX >= 0.18 && centerX <= 0.82);
+            const isCloseEnough = (widthRatio >= 0.32 || heightRatio >= 0.38 || bottomRatio >= 0.84);
+            const isBlocking = inFrontZone && isCloseEnough;
+
+            if (isBlocking && !foundBlocking) {
+              foundBlocking = true;
+              foundLabel = label;
+            }
+            parsedObjs.push({ box: b, label, score, isBlocking });
+          }
+
+          obstacleAheadNow = foundBlocking;
+          obstacleLabelNow = foundLabel;
+          lastDetectedObstacles = parsedObjs;
+        } else {
+          obstacleAheadNow = false;
+          obstacleLabelNow = "";
+          lastDetectedObstacles = [];
+        }
       }
 
       const dw = debugCanvas.width;
@@ -1694,6 +1893,21 @@
         debugCtx.moveTo(rightZoneX, 0);
         debugCtx.lineTo(rightZoneX, dh);
         debugCtx.stroke();
+
+        // 検知された物体枠を描画（衝突危険は赤、遠方はオレンジ）
+        for (const item of lastDetectedObstacles) {
+          const b = item.box;
+          const ox = (1 - (b.originX + b.width) / vw) * dw;
+          const oy = (b.originY / vh) * dh;
+          const ow = (b.width / vw) * dw;
+          const oh = (b.height / vh) * dh;
+          debugCtx.strokeStyle = item.isBlocking ? "#ef4444" : "#f59e0b";
+          debugCtx.lineWidth = item.isBlocking ? 2 : 1.2;
+          debugCtx.strokeRect(ox, oy, ow, oh);
+          debugCtx.fillStyle = item.isBlocking ? "#fecaca" : "#fde68a";
+          debugCtx.font = "9px sans-serif";
+          debugCtx.fillText(`${item.label} ${Math.round(item.score * 100)}%`, ox + 2, Math.max(9, oy - 2));
+        }
       }
 
       let targetRawX = null;
@@ -1791,7 +2005,7 @@
           ) {
             lastAttentionGrabTime = now;
             const name = getDisplayName();
-            speakAndMove(`Woof? Anybody there? Come play with me, ${name}!`, "EXCITED", "H", false);
+            speakAndMove(`Woof? Anybody there? Come play with me, ${name}!`, "EXCITED", "H", continuousMode && sessionActive);
           }
 
           if (
@@ -1846,25 +2060,32 @@
           }
         }
 
+        // うたた寝中またはお散歩中に動き・顔を検知して目を覚ましたら、マイクをONにして待機開始！
         if (currentState === "sleepy" || (isPatrolling && detectMode === "FACE")) {
           setExpression("normal");
           resetIdleBehavior();
+
+          // 連続モードがOFFだった場合も、起床時はマイクONにする
+          if (!continuousMode) {
+            continuousMode = true;
+            contBtn.textContent = "🎙️ 連続: ON";
+            contBtn.classList.add("active-btn");
+          }
+          sessionActive = true;
+
           if (now - lastGreetTime > 15000) {
             lastGreetTime = now;
             if (isLowBatteryEco() && !batteryWarnedThisSession) {
               batteryWarnedThisSession = true;
-              speakAndMove("Yawn~ I'm getting a little hungry for power! Please charge my screen soon!", "SURPRISED", "NONE", false);
+              speakAndMove("Yawn~ I'm getting a little hungry for power! Please charge my screen soon!", "SURPRISED", "NONE", true);
             } else if (detectMode === "FACE") {
-              speakAndMove(getTimeGreeting(), "HAPPY", "H", false);
+              speakAndMove(getTimeGreeting(), "HAPPY", "H", true);
             } else {
               const name = getDisplayName();
-              speakAndMove(`Oh! I see you moving, ${name}! Hi there!`, "SURPRISED", "H", false);
+              speakAndMove(`Oh! I see you moving, ${name}! Hi there!`, "SURPRISED", "H", true);
             }
-          } else {
-            const name = getDisplayName();
-            bubble.textContent = (detectMode === "FACE")
-              ? `I see you, ${name}! Tap visor to talk!`
-              : "I noticed movement! Tap visor to talk!";
+          } else if (!isSpeakingNow && !isSinging) {
+            startListening(false);
           }
         }
       } else {
@@ -1948,6 +2169,7 @@
 
     function handleFaceTap() {
       ensureAudioContext();
+      warmupTtsEngine();
       patrolAbortRequested = true;
       if (isSinging) {
         singAbortRequested = true;
@@ -1966,6 +2188,7 @@
     /* ========== Web Bluetooth 接続＆自動再接続ロジック ========== */
     async function connectBLE() {
       ensureAudioContext();
+      warmupTtsEngine();
       manualDisconnect = false;
 
       if (bleDevice) {
@@ -1992,6 +2215,7 @@
         bleDevice.addEventListener('gattserverdisconnected', onBLEDisconnected);
 
         await connectGattWithRetry(bleDevice, 3);
+        if (continuousMode) sessionActive = true;
         const name = getDisplayName();
         speakAndMove(`Yay! I'm ready to play, ${name}!`, "EXCITED", "H", true);
       } catch (err) {
@@ -2119,7 +2343,7 @@
     }
     /* ============================================================ */
 
-    function speakAndMove(text, emote, actionCmd, resumeAfter = true) {
+    async function speakAndMove(text, emote, actionCmd, resumeAfter = true) {
       clearTimeout(speechFallbackTimer);
       isSpeakingNow = true;
       stopListeningOnly();
@@ -2139,6 +2363,8 @@
         sendCommand(actionCmd);
       }
 
+      const voice = await getGuaranteedEnglishVoice();
+
       let speechDone = false;
       const afterSpeech = () => {
         if (speechDone) return;
@@ -2152,7 +2378,7 @@
             if (continuousMode && sessionActive && !isSpeakingNow && !isSinging && currentState !== "sleepy") {
               startListening(false);
             }
-          }, 500);
+          }, 650);
         } else {
           setTimeout(() => {
             if (!isSpeakingNow && !isSinging && currentState !== "listening" && currentState !== "sleepy") {
@@ -2166,15 +2392,18 @@
         afterSpeech();
         return;
       }
-      if (!selectedVoice) loadNaturalVoice();
 
-      const maxDuration = Math.max(4800, text.length * 165);
+      const maxDuration = Math.max(4800, text.length * 170);
       speechFallbackTimer = setTimeout(afterSpeech, maxDuration);
 
       const startSpeak = () => {
         const utter = new SpeechSynthesisUtterance(text);
-        if (selectedVoice) utter.voice = selectedVoice;
-        utter.lang = "en-US";
+        if (voice) {
+          utter.voice = voice;
+          utter.lang = voice.lang || "en-US";
+        } else {
+          utter.lang = "en-US";
+        }
         utter.pitch = 1.08;
         utter.rate = 0.81;
         utter.onend = afterSpeech;
@@ -2184,7 +2413,7 @@
 
       if (window.speechSynthesis.speaking || window.speechSynthesis.pending) {
         window.speechSynthesis.cancel();
-        setTimeout(startSpeak, 60);
+        setTimeout(startSpeak, 70);
       } else {
         startSpeak();
       }
@@ -2192,11 +2421,13 @@
 
     function stopListeningOnly() {
       clearTimeout(listenTimeout);
+      clearTimeout(listenStartConfirmTimer);
       clearTimeout(listenWatchdogTimer);
       clearTimeout(restartListenTimer);
       if (activeRecognition) {
         const rec = activeRecognition;
         activeRecognition = null;
+        rec.onaudiostart = null;
         rec.onresult = null;
         rec.onerror = null;
         rec.onend = null;
@@ -2213,6 +2444,7 @@
       if (isSpeakingNow || isSinging) return;
       if (isManualTap) {
         ensureAudioContext();
+        warmupTtsEngine();
         patrolAbortRequested = true;
         sessionActive = true;
         resetIdleBehavior();
@@ -2233,11 +2465,24 @@
       recognition.maxAlternatives = 1;
 
       let gotResult = false;
+      let audioStarted = false;
       setExpression("listening");
       const langLabel = recognitionLang === "en-US" ? "English" : "日本語";
       bubble.textContent = continuousMode
         ? `Listening... (${langLabel} / 連続)`
         : `Listening... (${langLabel})`;
+
+      listenStartConfirmTimer = setTimeout(() => {
+        if (!audioStarted && !gotResult && activeRecognition === recognition) {
+          stopListeningOnly();
+          handleListenIdleEnd(550);
+        }
+      }, 2500);
+
+      recognition.onaudiostart = () => {
+        audioStarted = true;
+        clearTimeout(listenStartConfirmTimer);
+      };
 
       listenTimeout = setTimeout(() => {
         if (!gotResult && activeRecognition === recognition) {
@@ -2249,12 +2494,13 @@
             }
           }, 1500);
         }
-      }, 7500);
+      }, 10000);
 
       recognition.onresult = async (event) => {
         if (activeRecognition !== recognition) return;
         gotResult = true;
         clearTimeout(listenTimeout);
+        clearTimeout(listenStartConfirmTimer);
         clearTimeout(listenWatchdogTimer);
         resetIdleBehavior();
         const userText = event.results[0][0].transcript;
@@ -2272,7 +2518,6 @@
           return;
         }
 
-        // 歌のリクエスト判定（誕生日は専用トリガー、通常は4曲からランダム）
         const requestedSongId = detectSongRequest(userText);
         if (requestedSongId) {
           if (continuousMode) sessionActive = true;
@@ -2289,6 +2534,7 @@
         if (activeRecognition !== recognition) return;
         gotResult = true;
         clearTimeout(listenTimeout);
+        clearTimeout(listenStartConfirmTimer);
         clearTimeout(listenWatchdogTimer);
         activeRecognition = null;
         if (event.error === "not-allowed" || event.error === "service-not-allowed") {
@@ -2297,17 +2543,18 @@
           bubble.textContent = "Mic permission denied.";
           return;
         }
-        const retryWait = (event.error === "no-speech") ? 350 : 600;
+        const retryWait = (event.error === "no-speech") ? 400 : 700;
         handleListenIdleEnd(retryWait);
       };
 
       recognition.onend = () => {
         if (activeRecognition !== recognition) return;
         clearTimeout(listenTimeout);
+        clearTimeout(listenStartConfirmTimer);
         clearTimeout(listenWatchdogTimer);
         activeRecognition = null;
         if (!gotResult) {
-          handleListenIdleEnd(350);
+          handleListenIdleEnd(400);
         }
       };
 
@@ -2315,15 +2562,16 @@
         recognition.start();
       } catch (e) {
         clearTimeout(listenTimeout);
+        clearTimeout(listenStartConfirmTimer);
         clearTimeout(listenWatchdogTimer);
         activeRecognition = null;
         if (!isSpeakingNow && !isSinging) {
-          handleListenIdleEnd(550);
+          handleListenIdleEnd(650);
         }
       }
     }
 
-    function handleListenIdleEnd(delayMs = 350) {
+    function handleListenIdleEnd(delayMs = 400) {
       if (isSpeakingNow || isSinging) return;
       clearTimeout(restartListenTimer);
       if (continuousMode && sessionActive && (Date.now() - lastInteractionTime < getCurrentDozeTimeoutMs())) {
@@ -2670,7 +2918,7 @@ Example output: Ooh, curry sounds yummy! Do you like it sweet or spicy? [EMOTE:E
       setTimeout(() => setExpression("normal"), 2000);
     }
 
-    // 起動時の初期化（挨拶メッセージ・タイマー開始・カメラ追尾の自動起動）
+    // 起動時の初期化
     bubble.textContent = `${getTimeGreeting()} (Tap visor)`;
     resetIdleBehavior();
     startDefaultCameraTracking();
