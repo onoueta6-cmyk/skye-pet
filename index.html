@@ -1,12 +1,12 @@
 <!DOCTYPE html>
-<!-- AI Pet Skye - Hybrid HUD v2.2 (2-Stage Wake, Clean Patrol Cycle & Security/Eco Update) -->
+<!-- AI Pet Skye - Hybrid HUD v2.3 (Curved Patrol, Emotion Motions & BLE Notify Sync) -->
 <html lang="en">
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
   <meta name="mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
-  <title>AI Pet Skye - Hybrid HUD v2.2</title>
+  <title>AI Pet Skye - Hybrid HUD v2.3</title>
   <style>
     * { box-sizing: border-box; user-select: none; -webkit-tap-highlight-color: transparent; }
     html, body {
@@ -376,10 +376,10 @@
       bottom: 0;
       left: 0;
       width: 100%;
-      padding: 4px 8px 10px;
+      padding: 4px 6px 10px;
       display: flex;
       flex-wrap: wrap;
-      gap: 6px;
+      gap: 5px;
       justify-content: center;
       background: linear-gradient(0deg, rgba(0, 0, 0, 0.92) 0%, rgba(0, 0, 0, 0) 100%);
       z-index: 30;
@@ -387,8 +387,8 @@
     button {
       border: 1px solid rgba(148, 163, 184, 0.25);
       border-radius: 10px;
-      padding: 6px 9px;
-      font-size: 12px;
+      padding: 6px 8px;
+      font-size: 11.5px;
       font-weight: 600;
       color: #cbd5e1;
       background: rgba(15, 23, 42, 0.82);
@@ -472,7 +472,7 @@
   <div class="unhide-zone" onclick="handleFaceTap()" ondblclick="togglePureFace()" title="ダブルタップでUI再表示"></div>
 
   <div class="status-bar">
-    <span class="brand-tag">SKYE // HUD v2.2</span>
+    <span class="brand-tag">SKYE // HUD v2.3</span>
     <div class="status-right">
       <span id="bleStatus" class="badge">BLE: OFF</span>
       <span id="battBadge" class="badge" style="display:none;">🔋 --%</span>
@@ -546,7 +546,8 @@
     <button class="primary" onclick="startListening(true)">🎤 話す</button>
     <button onclick="sendCommand('F')">⬆ 前進</button>
     <button onclick="sendCommand('B')">⬇ 後退</button>
-    <button onclick="sendCommand('H')">🎀 フリフリ</button>
+    <button onclick="sendCommand('H')">🎀 フリ</button>
+    <button onclick="sendCommand('D')">💃 ダンス</button>
     <button class="stop" onclick="emergencyStop()">⏹ 停止</button>
   </div>
 
@@ -571,7 +572,7 @@
     // スリープ・自律行動時間設定（タイマー重複を避けるためお散歩は2分20秒に分離）
     const DAY_DOZE_MS           = 120000; // 昼間：2分でうたた寝（マイクOFF）
     const NIGHT_DOZE_MS         = 90000;  // 夜間(20時〜5時)：1分30秒でうたた寝（マイクOFF）
-    const PATROL_IDLE_MS        = 140000; // 2分20秒無会話で1回だけ半径1mお散歩
+    const PATROL_IDLE_MS        = 140000; // 2分20秒無会話で1回だけ半径1mカーブお散歩
     const DEEP_SLEEP_TIMEOUT_MS = 900000; // 15分で完全スリープ
 
     // 追尾・距離制御のしきい値設定
@@ -584,8 +585,9 @@
     let manualDisconnect = false;
     let lastMotorCmdTime = 0;
 
-    // BLE直列送信キュー
+    // BLE直列送信キュー＆完了通知(Notify)待機リスト
     let bleWriteChain = Promise.resolve();
+    let bleNotifyResolvers = [];
 
     let activeRecognition = null;
     let listenTimeout = null;
@@ -625,14 +627,13 @@
     let lastDetectedFaceTime = Date.now();
     let lastFaceSeenTime = Date.now();
 
-    // お散歩（1サイクル1回制限）・物体検知・ダンス・歌唱状態
+    // お散歩（1サイクル1回制限）・物体検知・歌唱状態
     let patrolModeEnabled = true;
     let patrolDirectionRight = true;
     let isPatrolling = false;
     let patrolAbortRequested = false;
     let patrolDoneInCurrentCycle = false;
     let lastPatrolTime = 0;
-    let isDancing = false;
     let isSinging = false;
     let singAbortRequested = false;
     let lastRandomSongId = "";
@@ -1226,7 +1227,7 @@
       ];
       const line = petLines[Math.floor(Math.random() * petLines.length)];
       if (continuousMode) sessionActive = true;
-      speakAndMove(line, "LOVE", "H", continuousMode);
+      speakAndMove(line, "LOVE", "M", continuousMode);
     }
 
     function toggleRecognitionLang() {
@@ -1272,7 +1273,7 @@
       if (patrolModeEnabled) {
         patrolBtn.textContent = "🐾 散歩: ON";
         patrolBtn.classList.add("active-btn");
-        bubble.textContent = "1m-circle patrol ON!";
+        bubble.textContent = "1m-circle curved patrol ON!";
       } else {
         patrolAbortRequested = true;
         patrolBtn.textContent = "🐾 散歩: OFF";
@@ -1456,7 +1457,7 @@
 
       const dozeMs = getCurrentDozeTimeoutMs();
       dozeTimer = setTimeout(() => {
-        if (isPatrolling || isDancing || isSinging) return;
+        if (isPatrolling || isSinging) return;
         faceCheckUntil = 0;
         stopListeningForce();
         setExpression("sleepy");
@@ -1466,7 +1467,7 @@
       }, dozeMs);
 
       deepSleepTimer = setTimeout(() => {
-        if (currentState === "sleepy" && !isPatrolling && !isDancing && !isSinging) {
+        if (currentState === "sleepy" && !isPatrolling && !isSinging) {
           enterDeepSleep();
         }
       }, DEEP_SLEEP_TIMEOUT_MS);
@@ -1488,11 +1489,11 @@
       scheduleIdleTimers();
     }
 
-    /* --- 2分20秒無会話時に「1サイクル1回だけ」半径1mをお散歩 --- */
+    /* --- 2分20秒無会話時に「1サイクル1回だけ」半径1mを滑らかなカーブでお散歩 --- */
     setInterval(() => {
       if (!patrolModeEnabled || !bleCharacteristic) return;
       if (patrolDoneInCurrentCycle) return;
-      if (isDeepSleeping || isPatrolling || isDancing || isSinging || isSpeakingNow) return;
+      if (isDeepSleeping || isPatrolling || isSinging || isSpeakingNow) return;
       if (isLowBatteryEco()) return;
 
       const now = Date.now();
@@ -1506,21 +1507,6 @@
         runPatrolSequence();
       }
     }, 3000);
-
-    /* 中断可能な待機ヘルパー（顔検知やタップ時に即座に散歩を切り上げるため） */
-    function abortableWaitStep(ms) {
-      return new Promise((resolve) => {
-        const start = Date.now();
-        const tick = () => {
-          if (patrolAbortRequested || Date.now() - start >= ms) {
-            resolve();
-          } else {
-            setTimeout(tick, 80);
-          }
-        };
-        tick();
-      });
-    }
 
     /* 現在のカメラフレームの輝度配列を取得（移動距離・スタック判定用） */
     function captureLumaSnapshot() {
@@ -1544,9 +1530,9 @@
       return changed / snapA.length;
     }
 
-    /* 半径約1mの円弧を描くようにグルっと1周するお散歩（AI物体検知＆衝突回避つき） */
+    /* 差動ステアリング（C / c）で半径約1mの円弧を描くように滑らかに周回するお散歩 */
     async function runPatrolSequence() {
-      if (isPatrolling || isDancing || isSinging || !bleCharacteristic) return;
+      if (isPatrolling || isSinging || !bleCharacteristic) return;
       isPatrolling = true;
       patrolDoneInCurrentCycle = true;
       patrolAbortRequested = false;
@@ -1558,7 +1544,8 @@
       const name = getDisplayName();
       bubble.textContent = `Patrol time! Cruising a 1m circle for ${name}...`;
 
-      const turnCmd = patrolDirectionRight ? 'R' : 'L';
+      // 右カーブ前進('C')・左カーブ前進('c')を毎回交互に実行
+      const curveCmd = patrolDirectionRight ? 'C' : 'c';
       const avoidTurnCmd = patrolDirectionRight ? 'L' : 'R';
       const eyeOffsetX = patrolDirectionRight ? 16 : -16;
       patrolDirectionRight = !patrolDirectionRight;
@@ -1567,6 +1554,7 @@
       let stallCount = 0;
 
       try {
+        // 10ステップのカーブ前進で半径約1mの円をグルっと1周
         const circleSteps = 10;
         for (let step = 0; step < circleSteps; step++) {
           if (patrolAbortRequested) return;
@@ -1578,16 +1566,11 @@
             const objText = obstacleLabelNow ? ` (${obstacleLabelNow})` : "";
             bubble.textContent = `Obstacle ahead${objText}! Turning to avoid...`;
 
-            await sendCommand('b');
-            await abortableWaitStep(550);
+            await sendCommandAndWait('b', 800);
             if (patrolAbortRequested) return;
 
-            await sendCommand(turnCmd);
-            await abortableWaitStep(950);
+            await sendCommandAndWait(avoidTurnCmd, 1200);
             if (patrolAbortRequested) return;
-
-            await sendCommand(turnCmd);
-            await abortableWaitStep(950);
 
             if (consecutiveAvoids >= 3) {
               bubble.textContent = "Tight space! Stopping patrol safely.";
@@ -1601,52 +1584,41 @@
           eyesStage.style.transform = `translate(${eyeOffsetX}px, 2px)`;
           mouthRow.style.transform = `translate(${(eyeOffsetX * 0.5).toFixed(1)}px, 1px)`;
 
-          // 2) 円弧の接線方向へ少し前進（前進前後の映像比較で壁・コード等のスタックも検知）
+          // 2) 滑らかなカーブ前進（ESP32からのDONE通知を待って次へ）
           const beforeSnap = captureLumaSnapshot();
-          await sendCommand('f');
-          await abortableWaitStep(620);
+          await sendCommandAndWait(curveCmd, 950);
           if (patrolAbortRequested) return;
-
-          if (!obstacleAheadNow) {
-            await sendCommand('f');
-            await abortableWaitStep(620);
-            if (patrolAbortRequested) return;
-          }
 
           const afterSnap = captureLumaSnapshot();
           const moveVisualDiff = calcLumaChangeRatio(beforeSnap, afterSnap);
 
-          // L298Nの過負荷防止：前進コマンドを出したのに景色が変わらない場合は即座に後退・打ち切り判定
+          // 壁や段差に押し当たって景色が変わらない場合は即座にバック・安全停止
           if (beforeSnap && afterSnap && moveVisualDiff < 0.015) {
             stallCount++;
             setExpression("surprised");
             bubble.textContent = "Bumped into something! Backing up...";
-            await sendCommand('b');
-            await abortableWaitStep(600);
+            await sendCommandAndWait('b', 800);
             if (patrolAbortRequested) return;
 
             if (stallCount >= 2) {
               bubble.textContent = "Path blocked. Stopping patrol safely.";
               break;
             }
-            await sendCommand(avoidTurnCmd);
-            await abortableWaitStep(1000);
+            await sendCommandAndWait(avoidTurnCmd, 1200);
             continue;
           } else {
             stallCount = 0;
           }
 
-          // 3) 円のカーブに沿って少し旋回（約36度ずつ×10回＝360度グルっと一周）
-          await sendCommand(turnCmd);
-          await abortableWaitStep(920);
+          // ステップ間のわずかな息継ぎ（カメラ映像の安定化用）
+          await new Promise(r => setTimeout(r, 120));
         }
 
         if (patrolAbortRequested) return;
         resetEyePosition();
         setExpression("happy");
         bubble.textContent = "Patrol complete! Back at base!";
-        await sendCommand('H');
-        await abortableWaitStep(700);
+        await sendCommandAndWait('H', 1400);
       } finally {
         isPatrolling = false;
         resetEyePosition();
@@ -1780,7 +1752,6 @@
       clearTimeout(trackLoopTimer);
       if (!camStream) return;
       const isCheckingFace = (Date.now() < faceCheckUntil);
-      // 完全うたた寝中は900ms間隔の超省エネ監視、顔確認中や起床中は180ms間隔
       const interval = (currentState === "sleepy" && !isCheckingFace) ? 900 : 180;
       trackLoopTimer = setTimeout(processCameraFrame, interval);
     }
@@ -1860,7 +1831,7 @@
           speakAndMove(getTimeGreeting(), "HAPPY", "H", true);
         } else {
           const name = getDisplayName();
-          speakAndMove(`Oh! Hi there, ${name}!`, "SURPRISED", "H", true);
+          speakAndMove(`Oh! Hi there, ${name}!`, "SURPRISED", "K", true);
         }
       } else if (!isSpeakingNow && !isSinging) {
         startListening(false);
@@ -1883,7 +1854,6 @@
       const now = Date.now();
       const isCheckingFace = (faceCheckUntil > 0 && now < faceCheckUntil);
 
-      // 顔確認タイムアウト判定：3.5秒間探しても人間の顔が見つからなければ静かに再入眠
       if (faceCheckUntil > 0 && now >= faceCheckUntil) {
         faceCheckUntil = 0;
         if (currentState !== "sleepy") {
@@ -1892,7 +1862,6 @@
         }
       }
 
-      // 省エネ判定：完全うたた寝中（顔確認中でもない）はMediaPipe GPU推論を休止
       const runVisionAI = (currentState !== "sleepy") || isCheckingFace || showDebug;
 
       let detections = [];
@@ -1907,7 +1876,6 @@
           const result = mpFaceDetector.detectForVideo(camVideo, nowPerf);
           detections = result.detections || [];
 
-          // 物体検知はお散歩中または確認窓表示中のみ実行
           if (mpObjectDetector && (isPatrolling || showDebug)) {
             const objRes = mpObjectDetector.detectForVideo(camVideo, nowPerf);
             const rawObjs = objRes.detections || [];
@@ -2063,7 +2031,6 @@
         const normX = (smoothX - 0.5) * 2;
         const normY = (smoothY - 0.5) * 2;
 
-        // 2段階起床の第1段階：うたた寝中に動きを検知したら、無言で目を開けて3.5秒間だけ顔AIを確認
         if (currentState === "sleepy" && detectMode === "MOTION") {
           faceCheckUntil = now + 3500;
           setExpression("surprised");
@@ -2074,14 +2041,12 @@
           return;
         }
 
-        // 2段階起床の第2段階（または顔直接検知・お散歩中の顔発見）：人間の顔を確認できたら本起床＆マイクON
         if ((currentState === "sleepy" || isCheckingFace || isPatrolling) && detectMode === "FACE") {
           wakeUpAndStartMic(now, true);
           scheduleNextTrack();
           return;
         }
 
-        // 通常の起床中（顔確認モード以外）の追尾・かまってアピール
         if (currentState !== "sleepy" && !isCheckingFace && !isPatrolling) {
           eyesStage.style.transform = `translate(${(normX * 22).toFixed(1)}px, ${(normY * 24).toFixed(1)}px)`;
           mouthRow.style.transform = `translate(${(normX * 11).toFixed(1)}px, ${(normY * 12).toFixed(1)}px)`;
@@ -2090,7 +2055,6 @@
             detectMode === "MOTION" &&
             !isSpeakingNow &&
             !isPatrolling &&
-            !isDancing &&
             !isSinging &&
             !isLowBatteryEco() &&
             now - lastFaceSeenTime > 75000 &&
@@ -2108,7 +2072,6 @@
             bleCharacteristic &&
             !isSpeakingNow &&
             !isPatrolling &&
-            !isDancing &&
             !isSinging &&
             !isLowBatteryEco()
           ) {
@@ -2251,7 +2214,15 @@
       startListening(true);
     }
 
-    /* ========== Web Bluetooth 接続＆自動再接続ロジック ========== */
+    /* ========== Web Bluetooth 接続・Notify受信＆自動再接続ロジック ========== */
+    function handleBleNotify(event) {
+      const value = new TextDecoder().decode(event.target.value);
+      if (value === "DONE" || value === "ABORT") {
+        const resolver = bleNotifyResolvers.shift();
+        if (resolver) resolver(value);
+      }
+    }
+
     async function connectBLE() {
       ensureAudioContext();
       warmupTtsEngine();
@@ -2299,6 +2270,15 @@
           const service = await server.getPrimaryService(SERVICE_UUID);
           bleCharacteristic = await service.getCharacteristic(CHARACTERISTIC_UUID);
 
+          // ESP32からの動作完了Notifyを購読
+          try {
+            await bleCharacteristic.startNotifications();
+            bleCharacteristic.removeEventListener('characteristicvaluechanged', handleBleNotify);
+            bleCharacteristic.addEventListener('characteristicvaluechanged', handleBleNotify);
+          } catch (notifyErr) {
+            console.warn("Notify subscribe skipped:", notifyErr);
+          }
+
           bleStatus.textContent = "BLE: ON";
           bleStatus.className = "badge connected";
           resetIdleBehavior();
@@ -2313,6 +2293,11 @@
     async function onBLEDisconnected() {
       bleCharacteristic = null;
       patrolAbortRequested = true;
+      while (bleNotifyResolvers.length) {
+        const r = bleNotifyResolvers.shift();
+        if (r) r("ABORT");
+      }
+
       if (manualDisconnect || !bleDevice || isReconnecting) {
         bleStatus.textContent = "BLE: OFF";
         bleStatus.className = "badge";
@@ -2352,10 +2337,28 @@
       return bleWriteChain;
     }
 
+    // コマンドを送信し、ESP32のDONE通知（またはタイムアウト）まで待機する同期関数
+    function sendCommandAndWait(cmd, fallbackTimeoutMs = 1200) {
+      if (!bleCharacteristic) return Promise.resolve("OFFLINE");
+      return new Promise((resolve) => {
+        let settled = false;
+        const finish = (status) => {
+          if (settled) return;
+          settled = true;
+          clearTimeout(timer);
+          const idx = bleNotifyResolvers.indexOf(finish);
+          if (idx !== -1) bleNotifyResolvers.splice(idx, 1);
+          resolve(status);
+        };
+        const timer = setTimeout(() => finish("TIMEOUT"), fallbackTimeoutMs);
+        bleNotifyResolvers.push(finish);
+        sendCommand(cmd);
+      });
+    }
+
     function emergencyStop() {
       patrolAbortRequested = true;
       singAbortRequested = true;
-      isDancing = false;
       sendCommand('S');
     }
 
@@ -2366,48 +2369,20 @@
         const offset = lastDetectedFaceX - 0.5;
         if (Math.abs(offset) > CENTER_DEADZONE) {
           const turnCmd = offset < 0 ? "r" : "l";
-          await sendCommand(turnCmd);
-          await new Promise(r => setTimeout(r, 420));
+          await sendCommandAndWait(turnCmd, 500);
         }
       }
 
-      await sendCommand('f');
-      await new Promise(r => setTimeout(r, 560));
-      await sendCommand('f');
+      await sendCommandAndWait('f', 650);
+      await sendCommandAndWait('f', 650);
     }
 
     async function stepBackwardSequence() {
       if (!bleCharacteristic) return;
-      await sendCommand('b');
-      await new Promise(r => setTimeout(r, 540));
-      await sendCommand('b');
+      await sendCommandAndWait('b', 650);
+      await sendCommandAndWait('b', 650);
     }
-
-    async function runDanceSequence() {
-      if (!bleCharacteristic || isDancing) return;
-      isDancing = true;
-      const wait = (ms) => new Promise(r => setTimeout(r, ms));
-      try {
-        await sendCommand('l');
-        await wait(380);
-        await sendCommand('r');
-        await wait(380);
-        await sendCommand('r');
-        await wait(380);
-        await sendCommand('l');
-        await wait(380);
-        await sendCommand('H');
-        await wait(650);
-        await sendCommand('f');
-        await wait(520);
-        await sendCommand('b');
-        await wait(520);
-        await sendCommand('H');
-      } finally {
-        isDancing = false;
-      }
-    }
-    /* ============================================================ */
+    /* ======================================================================== */
 
     async function speakAndMove(text, emote, actionCmd, resumeAfter = true) {
       clearTimeout(speechFallbackTimer);
@@ -2419,14 +2394,19 @@
       cuteMouth.classList.add("talking");
       waveOverlay.classList.add("active");
 
+      // アクション実行（未指定時は感情に応じたミニリアクションを自動連動）
       if (actionCmd === "F") {
         comeCloserSequence();
       } else if (actionCmd === "B") {
         stepBackwardSequence();
-      } else if (actionCmd === "D") {
-        runDanceSequence();
       } else if (actionCmd && actionCmd !== "NONE") {
         sendCommand(actionCmd);
+      } else if (!isLowBatteryEco()) {
+        if (emote === "SURPRISED") {
+          sendCommand("K");
+        } else if (emote === "LOVE") {
+          sendCommand("M");
+        }
       }
 
       const voice = await getGuaranteedEnglishVoice();
@@ -2616,7 +2596,6 @@
           consecutiveMicErrors = 0;
           handleListenIdleEnd(400);
         } else {
-          // ネットワーク切断等のエラー連続時は指数バックオフでブラウザ負荷を抑制
           consecutiveMicErrors++;
           const backoffMs = Math.min(8000, 700 * Math.pow(2, consecutiveMicErrors - 1));
           handleListenIdleEnd(backoffMs);
@@ -2704,7 +2683,7 @@
       } else if (lower.includes("すき") || lower.includes("好き") || lower.includes("かわいい") || lower.includes("可愛い") || lower.includes("love") || lower.includes("cute")) {
         reply = `Aww, thank you, ${name}! I love you too!`;
         emote = "LOVE";
-        action = "H";
+        action = "M";
       } else if (lower.includes("下がって") || lower.includes("さがって") || lower.includes("バック") || lower.includes("近い") || lower.includes("ちかい") || lower.includes("back")) {
         reply = "Okay! Stepping back a little bit!";
         emote = "HAPPY";
@@ -2729,8 +2708,8 @@
         const fallbackPool = [
           { text: `Woof! Let's play together, ${name}!`, emote: "HAPPY", action: "H" },
           { text: "Yay! This pup's gotta fly!", emote: "EXCITED", action: "H" },
-          { text: `Hehe, you're my best buddy, ${name}!`, emote: "LOVE", action: "NONE" },
-          { text: "Ooh, tell me more! Woof!", emote: "SURPRISED", action: "F" }
+          { text: `Hehe, you're my best buddy, ${name}!`, emote: "LOVE", action: "M" },
+          { text: "Ooh, tell me more! Woof!", emote: "SURPRISED", action: "K" }
         ];
         const pick = fallbackPool[Math.floor(Math.random() * fallbackPool.length)];
         reply = pick.text;
@@ -2874,7 +2853,7 @@ If the user asks for a quiz or game ("クイズ", "quiz", "game"), ask one easy,
 Otherwise, react warmly to what they said and add a short playful remark or ask one easy follow-up question.
 At the very end of your reply, append TWO tags:
 1. One emotion tag from: [EMOTE:HAPPY], [EMOTE:LOVE], [EMOTE:EXCITED], [EMOTE:SURPRISED], or [EMOTE:NORMAL]
-2. One physical action tag from: [ACTION:F] (come closer), [ACTION:B] (step backward), [ACTION:D] (do a fun dance when asked to dance), [ACTION:SING_BDAY] (ONLY when user mentions birthday / 誕生日), [ACTION:SING_RANDOM] (when user asks to sing a song without specifying birthday), [ACTION:H] (happy wiggle), [ACTION:L] (turn left), [ACTION:R] (turn right), or [ACTION:NONE]
+2. One physical action tag from: [ACTION:F] (come closer), [ACTION:B] (step backward), [ACTION:D] (do a fun dance when asked to dance), [ACTION:SING_BDAY] (ONLY when user mentions birthday / 誕生日), [ACTION:SING_RANDOM] (when user asks to sing a song without specifying birthday), [ACTION:H] (happy wiggle), [ACTION:M] (shy affectionate wiggle), [ACTION:K] (startled little hop back), [ACTION:L] (turn left), [ACTION:R] (turn right), or [ACTION:NONE]
 Example output: Ooh, curry sounds yummy! Do you like it sweet or spicy? [EMOTE:EXCITED] [ACTION:H]`;
 
       const contentsPayload = [
@@ -2950,7 +2929,7 @@ Example output: Ooh, curry sounds yummy! Do you like it sweet or spicy? [EMOTE:E
           }
 
           let action = "NONE";
-          const actionMatch = reply.match(/\[ACTION:(F|B|D|SING_BDAY|SING_RANDOM|H|L|R|NONE)\]/);
+          const actionMatch = reply.match(/\[ACTION:(F|B|D|SING_BDAY|SING_RANDOM|H|M|K|L|R|NONE)\]/);
           if (actionMatch) {
             action = actionMatch[1];
             reply = reply.replace(actionMatch[0], "");
